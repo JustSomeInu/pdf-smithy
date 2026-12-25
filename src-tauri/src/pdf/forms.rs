@@ -749,6 +749,7 @@ pub fn rebuild(doc: &mut Document, pages: &[FormPage], forms: &[Option<Dictionar
     };
 
     let mut top: Vec<Object> = Vec::new();
+    #[allow(clippy::type_complexity)]
     let mut nodes: HashMap<(usize, usize, Vec<String>), (ObjectId, Vec<Object>)> = HashMap::new();
     let mut parents: Vec<(usize, usize, Vec<String>)> = Vec::new();
     for mut f in fields {
