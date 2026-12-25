@@ -1,12 +1,12 @@
 import type { ReactNode } from "react";
-import { FilePlus2 } from "lucide-react";
+import { FilePlus2, Files } from "lucide-react";
 import { useWorkspace } from "../lib/context";
 import { t } from "../lib/i18n";
 import { pickFiles } from "./Toolbar";
 import { Button } from "./ui/controls";
 
 export function EmptyState({ children }: { children?: ReactNode }) {
-  const { openPaths } = useWorkspace();
+  const { openPaths, openMany, busy } = useWorkspace();
   return (
     <div className="h-full flex items-center justify-center p-8">
       <div className="flex flex-col items-center gap-4 border border-dashed border-line-strong rounded-md px-20 py-14 text-center">
@@ -17,6 +17,9 @@ export function EmptyState({ children }: { children?: ReactNode }) {
         </p>
         <Button variant="primary" onClick={async () => openPaths(await pickFiles())}>
           <FilePlus2 size={14} strokeWidth={1.5} /> {t("Add files")}
+        </Button>
+        <Button size="sm" variant="ghost" disabled={busy} onClick={openMany} title={t("The same steps for several PDFs, each saved as its own file")}>
+          <Files size={13} strokeWidth={1.5} /> {t("Many files…")}
         </Button>
         {children}
       </div>

@@ -9,6 +9,7 @@ import { tm } from "./lib/messages";
 import { initialState, reducer, reportContext, thumbKey } from "./lib/store";
 import { useUnfinished } from "./lib/unfinished";
 import { CompareView } from "./components/CompareView";
+import { ManyFiles } from "./components/ManyFiles";
 import { Toolbar } from "./components/Toolbar";
 import { ActionFooter } from "./components/ActionFooter";
 import { DropOverlay } from "./components/DropOverlay";
@@ -31,9 +32,14 @@ export default function App() {
   const [engine, setEngine] = useState<EngineStatus | null>(null);
   const toastId = useRef(0);
   const [comparing, setComparing] = useState(false);
-  const comparingRef = useRef(false);
-  comparingRef.current = comparing;
-  const compareDrop = useRef<((paths: string[]) => void) | null>(null);
+  const [many, setMany] = useState(false);
+  // What covers the workspace also takes the files dropped on the window.
+  const covered = comparing || many;
+  const coveredRef = useRef(false);
+  coveredRef.current = covered;
+  const openMany = useCallback(() => setMany(true), []);
+  const closeMany = useCallback(() => setMany(false), []);
+  const coverDrop = useRef<((paths: string[]) => void) | null>(null);
   const closeCompare = useCallback(() => setComparing(false), []);
 
   const toast = useCallback((kind: Toast["kind"], message: string) => {
@@ -137,7 +143,7 @@ export default function App() {
 
   const take = useCallback(
     (paths: string[]) => {
-      if (comparingRef.current) compareDrop.current?.(paths);
+      if (coveredRef.current) coverDrop.current?.(paths);
       else void openPaths(paths);
     },
     [openPaths],
@@ -199,12 +205,12 @@ export default function App() {
     setNotice(on);
   }, []);
 
-  const ws: Workspace = useMemo(() => ({ state, dispatch, toast, fail, finished, unfinished, openPaths, pdfium: engine?.pdfium ?? false, language: lang, setLanguage, updateNotice, setUpdateNotice, busy, setBusy: start }), [state, toast, fail, finished, unfinished, openPaths, engine, lang, setLanguage, updateNotice, setUpdateNotice, busy, start]);
+  const ws: Workspace = useMemo(() => ({ state, dispatch, toast, fail, finished, unfinished, openMany, openPaths, pdfium: engine?.pdfium ?? false, language: lang, setLanguage, updateNotice, setUpdateNotice, busy, setBusy: start }), [state, toast, fail, finished, unfinished, openPaths, engine, lang, setLanguage, updateNotice, setUpdateNotice, busy, start]);
 
   return (
     <WorkspaceContext.Provider value={ws}>
-      {/* Out of reach, not gone, while the comparison covers it. */}
-      <div className="h-full flex flex-col" ref={(el) => void el?.toggleAttribute("inert", comparing)}>
+      {/* Out of reach, not gone, while something covers it. */}
+      <div className="h-full flex flex-col" ref={(el) => void el?.toggleAttribute("inert", covered)}>
         <Toolbar stepHistory={stepHistory} onCompare={() => setComparing(true)} />
         {engine && !engine.pdfium && (
           <div className="px-4 py-2 border-b border-err/40 bg-err/10 text-[12px] text-[#fbcfe8]">
@@ -227,8 +233,9 @@ export default function App() {
         </main>
         <ActionFooter />
       </div>
-      {comparing && <CompareView onClose={closeCompare} drop={compareDrop} />}
-      {dragOver && <DropOverlay comparing={comparing} />}
+      {comparing && <CompareView onClose={closeCompare} drop={coverDrop} />}
+      {many && <ManyFiles onClose={closeMany} drop={coverDrop} />}
+      {dragOver && <DropOverlay comparing={comparing} many={many} />}
       <ProblemFiles work={unfinished} />
       {sleeping && (
         <SleepCountdown

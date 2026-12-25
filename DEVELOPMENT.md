@@ -92,6 +92,9 @@ The top toolbar contains a persistent segmented toggle switching between **`SIMP
 - **Pages as pictures:** PNG or JPEG of the finished pages, through the same pipeline as the export, so redactions and crops hold.
 - **When finished:** sound, open folder, sleep; all off by default. `onFinish` / `maySleep` in `lib/finish.ts` decide: never sleep after a failure, a cancel, or with new work. Never call sleep in tests.
 
+### Many files (`export_many`, `ManyFiles.tsx`)
+- Runs `run_export` for each file on its own, with all pages and bookmarks. Names get a suffix and a number when taken; nothing is overwritten. A file that is locked, broken or trips up a library is reported and the rest goes on. Cancel stops after the current step and keeps finished files.
+
 ### Fit under a size (`fit_document`)
 - Only pictures get coarser, step by step, and the finished file is measured (MB = 1,000,000 bytes). The best version that fits is written; if none does, the smallest, with a warning that names its size.
 

@@ -19,6 +19,8 @@ const MESSAGES = [
   msg("There are no pages to export"),
   msg("Choose an output path first"),
   msg("Choose a folder for the pictures"),
+  msg("Choose a folder for the files"),
+  msg("This file could not be processed"),
   msg("Refusing to overwrite the source file {path}"),
   msg("{path} already exists"),
   msg("{path} is no longer there."),

@@ -1,5 +1,5 @@
 // Top control bar: Add / Clear, quick presets, document summary and the mode toggle.
-import { Columns2, FilePlus2, Redo2, Trash2, Undo2 } from "lucide-react";
+import { Columns2, FilePlus2, Files, Redo2, Trash2, Undo2 } from "lucide-react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { api } from "../lib/api";
 import { useWorkspace } from "../lib/context";
@@ -18,7 +18,7 @@ export async function pickFiles(pdfsOnly = false): Promise<string[]> {
 }
 
 export function Toolbar({ stepHistory, onCompare }: { stepHistory: (type: "undo" | "redo") => void; onCompare: () => void }) {
-  const { state, dispatch, openPaths, toast, busy, updateNotice, language, setLanguage } = useWorkspace();
+  const { state, dispatch, openPaths, openMany, toast, busy, updateNotice, language, setLanguage } = useWorkspace();
   const sum = summarize(state);
 
   const undo = state.past[state.past.length - 1];
@@ -65,6 +65,11 @@ export function Toolbar({ stepHistory, onCompare }: { stepHistory: (type: "undo"
           <Button className="!px-2 max-[1480px]:!w-8" disabled={busy} onClick={onCompare} aria-label={t("Compare two PDFs")} title={t("Compare two PDFs")}>
             <Columns2 size={14} strokeWidth={1.5} /> <span className="max-[1480px]:hidden">{t("Compare")}</span>
           </Button>
+          {state.mode === "advanced" && (
+            <IconButton className="!w-8 !h-8" label={t("The same steps for several PDFs, each saved as its own file")} disabled={busy} onClick={openMany}>
+              <Files size={14} strokeWidth={1.5} />
+            </IconButton>
+          )}
         </div>
       </div>
 

@@ -930,8 +930,13 @@ fn run_export(emit: Emit, job: &ExportJob, sources: &HashMap<String, Arc<Source>
         };
         progress("write", n, targets.len());
         let tmp = path.with_extension("pdf.anvil-tmp");
-        std::fs::write(&tmp, &bytes)?;
-        std::fs::rename(&tmp, &path)?;
+        let written = std::fs::write(&tmp, &bytes).map_err(ApiError::from).and_then(|_| {
+            if path.exists() && !job.overwrite {
+                return Err(ApiError::with_code(format!("{} already exists", path.display()), "exists"));
+            }
+            Ok(std::fs::rename(&tmp, &path)?)
+        });
+        written.inspect_err(|_| drop(std::fs::remove_file(&tmp)))?;
         report.output_bytes += bytes.len() as u64;
         report.outputs.push(OutputFile { path: path.display().to_string(), bytes: bytes.len() as u64 });
     }
@@ -1328,6 +1333,119 @@ fn free_picture_paths(folder: &Path, name: &str, extension: &str, chosen: &[usiz
         chosen.iter().map(|i| folder.join(format!("{name}{suffix}-p{:0digits$}.{extension}", i + 1))).collect()
     };
     (1..).map(set).find(|paths| paths.iter().all(|p| !p.exists())).unwrap_or_default()
+}
+
+/// The same steps for several files, each saved as a file of its own.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ManyOptions {
+    pub folder: String,
+    /// Put after the name of each file.
+    pub suffix: String,
+    pub compression: Option<CompressOptions>,
+    pub max_bytes: Option<u64>,
+    pub strip_metadata: bool,
+    pub page_numbers: Option<PageNumbers>,
+    pub stamp: Option<Stamp>,
+}
+
+/// What became of one of several files.
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ManyResult {
+    input_bytes: u64,
+    output: Option<OutputFile>,
+    warnings: Vec<String>,
+    /// With the code `cancelled` for files that were not reached.
+    error: Option<ApiError>,
+}
+
+/// Runs the same steps on each file. One that cannot be done is reported and the rest goes on.
+#[tauri::command]
+pub async fn export_many(app: AppHandle, state: State<'_, AppState>, paths: Vec<String>, options: ManyOptions) -> ApiResult<Vec<ManyResult>> {
+    state.export_abort.store(false, Ordering::Relaxed);
+    let abort = state.export_abort.clone();
+    let results = blocking(move || {
+        let emit = move |event: &str, payload: serde_json::Value| {
+            let _ = app.emit(event, payload);
+        };
+        run_many(&emit, &paths, &options, &abort)
+    })
+    .await?;
+    if let Some(first) = results.iter().find_map(|r| r.output.as_ref()) {
+        *state.last_output.lock().unwrap() = Some(PathBuf::from(&first.path));
+    }
+    Ok(results)
+}
+
+fn run_many(emit: Emit, paths: &[String], options: &ManyOptions, abort: &AtomicBool) -> ApiResult<Vec<ManyResult>> {
+    let folder = Path::new(&options.folder);
+    if !folder.is_dir() {
+        return Err(ApiError::with_code("Choose a folder for the files", "no_output"));
+    }
+    let mut results = Vec::with_capacity(paths.len());
+    for (i, path) in paths.iter().enumerate() {
+        if abort.load(Ordering::Relaxed) {
+            results.push(ManyResult { error: Some(ApiError::cancelled()), ..Default::default() });
+            continue;
+        }
+        emit("pdf://many-progress", serde_json::json!({ "file": i, "result": null }));
+        // A file that trips up a library must not end the others.
+        let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| one_of_many(emit, Path::new(path), folder, options, abort)));
+        let result = match done {
+            Ok(Ok(r)) => r,
+            Ok(Err(e)) => ManyResult { error: Some(e), ..Default::default() },
+            Err(_) => ManyResult { error: Some(ApiError::new("This file could not be processed")), ..Default::default() },
+        };
+        emit("pdf://many-progress", serde_json::json!({ "file": i, "result": result }));
+        results.push(result);
+    }
+    Ok(results)
+}
+
+/// One file through the ordinary export, with all its pages and bookmarks as they are.
+fn one_of_many(emit: Emit, path: &Path, folder: &Path, options: &ManyOptions, abort: &AtomicBool) -> ApiResult<ManyResult> {
+    let src = Arc::new(open_one(path, None, 0)?);
+    let id = src.info.id.clone();
+    let job = ExportJob {
+        pages: (0..src.info.pages.len() as u32).map(|page_index| PageSpec { source_id: id.clone(), page_index, ..Default::default() }).collect(),
+        output_mode: OutputMode::Merge,
+        split_every: 1,
+        output_path: free_path(folder, path, &options.suffix).display().to_string(),
+        overwrite: false,
+        compression: options.compression,
+        max_bytes: options.max_bytes,
+        strip_metadata: options.strip_metadata,
+        metadata: None,
+        auto_ocr: false,
+        ocr_language: OcrLanguage::default(),
+        strip_annotations: false,
+        clean_unused: true,
+        password: None,
+        page_numbers: options.page_numbers.clone(),
+        stamp: options.stamp.clone(),
+        images: HashMap::new(),
+        fields: HashMap::new(),
+        flatten_forms: false,
+        bookmarks: src.info.bookmarks.clone(),
+        unchecked_bookmarks: None,
+    };
+    if job.pages.is_empty() {
+        return Err(ApiError::with_code("There are no pages to export", "empty"));
+    }
+    let report = run_export(emit, &job, &HashMap::from([(id, src)]), abort)?;
+    Ok(ManyResult { input_bytes: report.input_bytes, output: report.outputs.into_iter().next(), warnings: report.warnings, error: None })
+}
+
+/// `<name><suffix>.pdf` in the folder, or `<name><suffix>-2.pdf` … when taken.
+fn free_path(folder: &Path, source: &Path, suffix: &str) -> PathBuf {
+    let stem = source.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "document".into());
+    let suffix: String = suffix.chars().filter(|c| !c.is_control() && !r#"/\:*?"<>|"#.contains(*c)).collect();
+    let name = format!("{stem}{}", suffix.trim_end_matches([' ', '.']));
+    (1..)
+        .map(|n| folder.join(if n == 1 { format!("{name}.pdf") } else { format!("{name}-{n}.pdf") }))
+        .find(|p| !p.exists())
+        .unwrap_or_else(|| folder.join(format!("{name}.pdf")))
 }
 
 /// The texts under all boxes, and why they may be incomplete. `doc` is the output before
@@ -2209,6 +2327,60 @@ mod tests {
         }).unwrap();
         let pdf = run("b.pdf", "again.pdf", NormRect { x: 0.0, y: 0.3, w: 1.0, h: 0.4 }, &|job| job.pages[1].page_index = 1);
         assert_eq!(words(&pdf), ["[1, 1]", "[0, 1]"]);
+    }
+
+    #[test]
+    fn many_files_are_each_saved_and_bad_ones_reported() {
+        use crate::pdf::testutil::{page_texts, with_metadata};
+        let dir = tempfile::tempdir().unwrap();
+        let (out, other) = (dir.path().join("out"), dir.path().join("other"));
+        std::fs::create_dir_all(&out).unwrap();
+        std::fs::create_dir_all(&other).unwrap();
+        let mut first = text_pdf(&["one", "two"]);
+        with_metadata(&mut first);
+        first.save(dir.path().join("a.pdf")).unwrap();
+        text_pdf(&["three"]).save(other.join("a.pdf")).unwrap();
+        std::fs::write(dir.path().join("broken.pdf"), b"%PDF-1.7 nothing here").unwrap();
+        let pw = PasswordOptions { user: "sesame".into(), owner: String::new(), allow_print: true, allow_copy: true };
+        std::fs::write(dir.path().join("locked.pdf"), save_document(&mut text_pdf(&["four"]), &job_with(Some(pw), false)).unwrap()).unwrap();
+        // The name the first file would get is taken.
+        std::fs::write(out.join("a-new.pdf"), b"mine").unwrap();
+        let paths: Vec<String> = ["a.pdf", "broken.pdf", "locked.pdf", "gone.pdf", "other/a.pdf"].iter().map(|p| dir.path().join(p).display().to_string()).collect();
+        let before: Vec<_> = paths.iter().map(|p| std::fs::read(p).ok()).collect();
+        let options = ManyOptions {
+            folder: out.display().to_string(),
+            suffix: "/-new. ".into(),
+            compression: None,
+            max_bytes: Some(1_000_000),
+            strip_metadata: true,
+            page_numbers: Some(PageNumbers { position: Default::default(), start: 7, show_total: false, skip_first: false }),
+            stamp: Some(crate::pdf::stamp::tests::stamp("Entwurf", crate::pdf::stamp::StampPosition::Diagonal)),
+        };
+        let seen = Mutex::new(Vec::new());
+        let emit = |event: &str, v: serde_json::Value| {
+            if event == "pdf://many-progress" {
+                seen.lock().unwrap().push((v["file"].as_u64().unwrap(), !v["result"].is_null()));
+            }
+        };
+        let r = run_many(&emit, &paths, &options, &AtomicBool::new(false)).unwrap();
+        assert_eq!(*seen.lock().unwrap(), (0..5).flat_map(|i| [(i, false), (i, true)]).collect::<Vec<_>>());
+        let names: Vec<_> = r.iter().map(|r| r.output.as_ref().map(|o| Path::new(&o.path).file_name().unwrap().to_string_lossy().to_string())).collect();
+        assert_eq!(names, [Some("a-new-2.pdf".into()), None, None, None, Some("a-new-3.pdf".into())]);
+        assert_eq!(r[2].error.as_ref().unwrap().code.as_deref(), Some("password"));
+        assert!(r[1].error.is_some() && r[3].error.is_some());
+        assert_eq!(std::fs::read(out.join("a-new.pdf")).unwrap(), b"mine");
+        assert_eq!(paths.iter().map(|p| std::fs::read(p).ok()).collect::<Vec<_>>(), before, "the originals stay as they are");
+        assert_eq!(std::fs::read_dir(&out).unwrap().count(), 3, "nothing else is left behind");
+        let done = Document::load(out.join("a-new-2.pdf")).unwrap();
+        assert!(page_texts(&done)[0].starts_with("one") && page_texts(&done)[1].ends_with('8'), "{:?}", page_texts(&done));
+        assert_eq!(metadata::inspect(&done).found_count, 0);
+        assert_eq!(Document::load(out.join("a-new-3.pdf")).unwrap().get_pages().len(), 1);
+
+        // Cancelled during the first file: the others are not started.
+        let abort = AtomicBool::new(false);
+        let r = run_many(&|_, _| abort.store(true, Ordering::Relaxed), &paths, &options, &abort).unwrap();
+        assert!(r.iter().all(|r| r.error.as_ref().is_some_and(|e| e.code.as_deref() == Some("cancelled"))));
+        assert_eq!(std::fs::read_dir(&out).unwrap().count(), 3);
     }
 
     #[test]

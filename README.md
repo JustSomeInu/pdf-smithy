@@ -57,6 +57,9 @@ pictures under the boxes are removed from the file, not just covered.
 
 **Stamp:** in **Advanced**, put a word such as DRAFT or a logo on all pages or some of them.
 
+**Many files:** on the start page, or with the button next to Compare in **Advanced**, the same steps (compression,
+stamp, page numbers, removing details) run on several PDFs. Each is saved as a new file in a folder of your choice.
+
 ## Privacy
 
 Files never leave the computer. The only download is the model for text recognition, once per language, when it is first used. If **Tell me about new versions** is turned on (it is off at first), the app asks GitHub once per start whether there is one.

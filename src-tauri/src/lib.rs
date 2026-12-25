@@ -78,6 +78,7 @@ pub fn run() {
             commands::unsupported_chars,
             commands::export_pdf,
             commands::export_pictures,
+            commands::export_many,
             commands::cancel_export,
             commands::path_exists,
             commands::save_unfinished,

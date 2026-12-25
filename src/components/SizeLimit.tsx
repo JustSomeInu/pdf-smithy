@@ -4,11 +4,14 @@ import { useWorkspace } from "../lib/context";
 import { t } from "../lib/i18n";
 import { SIZE_LIMITS } from "../lib/store";
 
-export function SizeLimit() {
+/** The limit of the workspace. */
+export function WorkspaceSizeLimit() {
   const { state, dispatch } = useWorkspace();
-  const mb = state.settings.maxMb;
+  return <SizeLimit mb={state.settings.maxMb} set={(maxMb) => dispatch({ type: "settings", patch: { maxMb } })} />;
+}
+
+export function SizeLimit({ mb, set }: { mb: number | null; set: (mb: number | null) => void }) {
   const [custom, setCustom] = useState(mb !== null && !SIZE_LIMITS.includes(mb));
-  const set = (maxMb: number | null) => dispatch({ type: "settings", patch: { maxMb } });
   const own = mb !== null && (custom || !SIZE_LIMITS.includes(mb));
   return (
     <div className="flex items-center gap-2" title={t("Makes pictures coarser, step by step, until each file is no larger than this. Text stays sharp.")}>

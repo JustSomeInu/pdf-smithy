@@ -293,6 +293,25 @@ export interface PictureOptions {
   grayscale: boolean;
 }
 
+/** The same steps for several files. */
+export interface ManyOptions {
+  folder: string;
+  suffix: string;
+  compression: CompressOptions | null;
+  maxBytes: number | null;
+  stripMetadata: boolean;
+  pageNumbers: PageNumbers | null;
+  stamp: Stamp | null;
+}
+
+export interface ManyResult {
+  inputBytes: number;
+  output: { path: string; bytes: number } | null;
+  warnings: string[];
+  /** Code `cancelled` for files that were not reached. */
+  error: ApiError | null;
+}
+
 export interface ExportReport {
   outputs: { path: string; bytes: number }[];
   inputBytes: number;
@@ -383,6 +402,7 @@ export const api = {
   closeCompared: () => invoke<void>("close_compared"),
   exportPdf: (job: ExportJob) => invoke<ExportReport>("export_pdf", { job }),
   exportPictures: (job: ExportJob, options: PictureOptions) => invoke<ExportReport>("export_pictures", { job, options }),
+  exportMany: (paths: string[], options: ManyOptions) => invoke<ManyResult[]>("export_many", { paths, options }),
   cancelExport: () => invoke<void>("cancel_export"),
   takeOpened: () => invoke<string[]>("take_opened"),
   saveUnfinished: (job: SaveJob) => invoke<void>("save_unfinished", { job }),
@@ -421,6 +441,9 @@ export const events = {
   opened: (cb: () => void): Promise<UnlistenFn> => listen("app://opened", () => cb()),
   thumbReady: (cb: (t: ThumbReady) => void): Promise<UnlistenFn> => listen<ThumbReady>("pdf://thumb-ready", (e) => cb(e.payload)),
   thumbsDone: (cb: (ids: string[]) => void): Promise<UnlistenFn> => listen<string[]>("pdf://thumbs-done", (e) => cb(e.payload)),
+  /** Without a result, the file has just been started. */
+  manyProgress: (cb: (p: { file: number; result: ManyResult | null }) => void): Promise<UnlistenFn> =>
+    listen<{ file: number; result: ManyResult | null }>("pdf://many-progress", (e) => cb(e.payload)),
   exportProgress: (cb: (p: ExportProgress) => void): Promise<UnlistenFn> =>
     listen<ExportProgress>("pdf://export-progress", (e) => cb(e.payload)),
   compareProgress: (cb: (p: CompareProgress) => void): Promise<UnlistenFn> =>

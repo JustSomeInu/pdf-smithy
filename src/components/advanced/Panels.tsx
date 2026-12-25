@@ -7,7 +7,7 @@ import { formatMm } from "../../lib/format";
 import { savedWhenDone, storeWhenDone, type WhenDone } from "../../lib/finish";
 import { msg, t, tn } from "../../lib/i18n";
 import { OCR_LANGUAGES, movablePictures, thumbKey, type WorkPage } from "../../lib/store";
-import { SizeLimit } from "../SizeLimit";
+import { WorkspaceSizeLimit } from "../SizeLimit";
 import { HIGHLIGHT_COLORS, REDACT_STYLES } from "../marks";
 import { pickFiles } from "../Toolbar";
 import { Button, Chip, Panel, Segmented, Slider, cx } from "../ui/controls";
@@ -248,7 +248,7 @@ const NUMBER_POSITIONS: [NumberPosition, string][] = [
   ["topLeft", msg("Top left")],
 ];
 
-const DEFAULT_NUMBERS: PageNumbers = { position: "bottomCenter", start: 1, showTotal: false, skipFirst: false };
+export const DEFAULT_NUMBERS: PageNumbers = { position: "bottomCenter", start: 1, showTotal: false, skipFirst: false };
 
 export function PageNumbersPanel() {
   const { state, dispatch } = useWorkspace();
@@ -269,41 +269,49 @@ export function PageNumbersPanel() {
         {t("Print page numbers on export")}
       </Chip>
       <div className={cx("flex flex-col gap-3", !saved && "off")}>
-        <div className="grid grid-cols-[1fr_90px] gap-2">
-          <label className="flex flex-col gap-1">
-            <span className="label">{t("Position")}</span>
-            <select className="field !font-sans cursor-pointer" disabled={!saved} value={n.position} onChange={(e) => set({ position: e.target.value as NumberPosition })}>
-              {NUMBER_POSITIONS.map(([v, text]) => (
-                <option key={v} value={v}>
-                  {t(text)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1">
-            <span className="label">{t("Start at")}</span>
-            <input
-              type="number"
-              min={0}
-              max={99999}
-              step={1}
-              className="field [color-scheme:dark]"
-              disabled={!saved}
-              value={n.start}
-              onChange={(e) => set({ start: Math.min(99999, Math.max(0, Math.floor(Number(e.target.value)) || 0)) })}
-            />
-          </label>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Chip checked={n.showTotal} onChange={(v) => set({ showTotal: v })}>
-            {t("Show total")}
-          </Chip>
-          <Chip checked={n.skipFirst} onChange={(v) => set({ skipFirst: v })}>
-            {t("Skip first page")}
-          </Chip>
-        </div>
+        <PageNumberFields numbers={n} set={set} disabled={!saved} />
       </div>
     </Panel>
+  );
+}
+
+export function PageNumberFields({ numbers: n, set, disabled }: { numbers: PageNumbers; set: (patch: Partial<PageNumbers>) => void; disabled?: boolean }) {
+  return (
+    <>
+      <div className="grid grid-cols-[1fr_90px] gap-2">
+        <label className="flex flex-col gap-1">
+          <span className="label">{t("Position")}</span>
+          <select className="field !font-sans cursor-pointer" disabled={disabled} value={n.position} onChange={(e) => set({ position: e.target.value as NumberPosition })}>
+            {NUMBER_POSITIONS.map(([v, text]) => (
+              <option key={v} value={v}>
+                {t(text)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="label">{t("Start at")}</span>
+          <input
+            type="number"
+            min={0}
+            max={99999}
+            step={1}
+            className="field [color-scheme:dark]"
+            disabled={disabled}
+            value={n.start}
+            onChange={(e) => set({ start: Math.min(99999, Math.max(0, Math.floor(Number(e.target.value)) || 0)) })}
+          />
+        </label>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Chip checked={n.showTotal} onChange={(v) => set({ showTotal: v })}>
+          {t("Show total")}
+        </Chip>
+        <Chip checked={n.skipFirst} onChange={(v) => set({ skipFirst: v })}>
+          {t("Skip first page")}
+        </Chip>
+      </div>
+    </>
   );
 }
 
@@ -321,7 +329,7 @@ export function CompressionPanel() {
         <Slider label={t("Highest resolution")} value={s.dpi} min={72} max={300} unit="DPI" onChange={(v) => set({ dpi: v, compression: "custom" })} />
         <Slider label={t("JPEG quality")} value={s.quality} min={1} max={100} onChange={(v) => set({ quality: v, compression: "custom" })} />
       </div>
-      <SizeLimit />
+      <WorkspaceSizeLimit />
       <div className="flex flex-col gap-2">
         <Chip checked={s.grayscale} onChange={(v) => set({ grayscale: v })}>
           {t("Convert images to grayscale")}

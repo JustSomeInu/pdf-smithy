@@ -21,6 +21,8 @@ export interface Workspace {
   /** An export has ended. */
   finished: (outcome: Outcome) => void;
   unfinished: Unfinished;
+  /** Opens "Many files". */
+  openMany: () => void;
   openPaths: (paths: string[], password?: string) => Promise<void>;
   pdfium: boolean;
   language: Language;

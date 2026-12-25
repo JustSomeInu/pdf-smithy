@@ -2,7 +2,7 @@
 import { useWorkspace } from "../../lib/context";
 import { COMPRESSION_PRESETS, OCR_LANGUAGES, type CompressionPreset } from "../../lib/store";
 import type { OcrLanguage, OutputMode } from "../../lib/api";
-import { SizeLimit } from "../SizeLimit";
+import { WorkspaceSizeLimit } from "../SizeLimit";
 import { Chip, Segmented } from "../ui/controls";
 import { t, tn } from "../../lib/i18n";
 
@@ -53,7 +53,7 @@ export function ControlStrip() {
         <span className="label">{t("Compression")}</span>
         <div className="flex items-stretch gap-2">
           <Segmented<CompressionPreset> ariaLabel={t("Compression")} value={s.compression} onChange={(v) => set({ compression: v })} options={compressionOptions} />
-          <SizeLimit />
+          <WorkspaceSizeLimit />
         </div>
       </div>
       <div className="flex flex-col gap-1.5">
