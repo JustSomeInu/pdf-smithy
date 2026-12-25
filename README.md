@@ -12,7 +12,7 @@
 - Brings back unfinished work after the app was closed or crashed.
 - Advanced: fill in forms and sign, find & redact, bookmarks, page numbers, text recognition,
   pages as pictures, passwords, projects, actions when an export has finished.
-- Speaks English and German (Advanced › Language).
+- Speaks English and German (at the top right).
 
 ## Download
 

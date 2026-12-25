@@ -5,7 +5,7 @@ import { api, type HighlightColor, type Margins, type MetadataFields, type Numbe
 import { useWorkspace } from "../../lib/context";
 import { formatMm } from "../../lib/format";
 import { savedWhenDone, storeWhenDone, type WhenDone } from "../../lib/finish";
-import { msg, t, tn, type Language } from "../../lib/i18n";
+import { msg, t, tn } from "../../lib/i18n";
 import { OCR_LANGUAGES, movablePictures, thumbKey, type WorkPage } from "../../lib/store";
 import { SizeLimit } from "../SizeLimit";
 import { HIGHLIGHT_COLORS, REDACT_STYLES } from "../marks";
@@ -540,23 +540,10 @@ export function SecurityPanel() {
   );
 }
 
-export function LanguagePanel() {
-  const { language, setLanguage, updateNotice, setUpdateNotice } = useWorkspace();
+export function UpdatesPanel() {
+  const { updateNotice, setUpdateNotice } = useWorkspace();
   return (
-    <Panel title={t("Language")} defaultOpen={false}>
-      <div className="flex">
-        <Segmented<Language>
-          ariaLabel={t("Language of the app")}
-          size="sm"
-          value={language}
-          onChange={setLanguage}
-          options={[
-            { value: "auto", label: t("Automatic") },
-            { value: "en", label: "English" },
-            { value: "de", label: "Deutsch" },
-          ]}
-        />
-      </div>
+    <Panel title={t("Updates")} defaultOpen={false}>
       <div className="flex" title={t("Asks GitHub once at each start. Nothing is installed.")}>
         <Chip checked={updateNotice} onChange={setUpdateNotice}>
           {t("Tell me about new versions")}

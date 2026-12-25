@@ -18,7 +18,7 @@ import { PagePicturesPanel } from "./PagePicturesPanel";
 import { OpenProject, ProjectPanel } from "./ProjectPanel";
 import { PageRail } from "./PageRail";
 import { PageViewer, type Tool, type Zoom } from "./PageViewer";
-import { CompressionPanel, CropPanel, HighlightPanel, MetadataPanel, OcrPanel, PageNumbersPanel, PicturesPanel, RedactionPanel, SecurityPanel, LanguagePanel, WhenDonePanel } from "./Panels";
+import { CompressionPanel, CropPanel, HighlightPanel, MetadataPanel, OcrPanel, PageNumbersPanel, PicturesPanel, RedactionPanel, SecurityPanel, UpdatesPanel, WhenDonePanel } from "./Panels";
 
 const ZERO: Margins = { top: 0, right: 0, bottom: 0, left: 0 };
 
@@ -277,7 +277,7 @@ export function AdvancedView({ engine, refreshEngine }: { engine: EngineStatus |
         <SecurityPanel />
         <WhenDonePanel />
         <ProjectPanel />
-        <LanguagePanel />
+        <UpdatesPanel />
       </aside>
     </div>
   );

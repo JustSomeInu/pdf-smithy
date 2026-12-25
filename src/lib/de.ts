@@ -471,7 +471,7 @@ export const de: Record<string, string> = {
   "Allow printing": "Drucken erlauben",
   "Allow copying": "Kopieren erlauben",
   "Open a locked PDF": "Geschütztes PDF öffnen",
-  Language: "Sprache",
+  Updates: "Updates",
   "Language of the app": "Sprache der App",
   Automatic: "Automatisch",
 

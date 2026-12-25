@@ -29,6 +29,7 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_window_state::Builder::new().with_state_flags(desktop::remembered()).build())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri::plugin::Builder::<tauri::Wry>::new("language").js_init_script(suite::language_script(commands::suite_dir())).build())
         .manage(commands::AppState::default())
         .manage(desktop::Opened::default())
         .setup(|app| {

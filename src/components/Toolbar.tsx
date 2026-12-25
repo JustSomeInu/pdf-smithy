@@ -6,6 +6,7 @@ import { useWorkspace } from "../lib/context";
 import { formatBytes, OPENABLE } from "../lib/format";
 import { t } from "../lib/i18n";
 import { QUICK_PRESETS, summarize, type QuickPreset } from "../lib/store";
+import { LanguageSelect } from "./LanguageSelect";
 import { UpdateNotice } from "./UpdateNotice";
 import { Button, IconButton, cx } from "./ui/controls";
 
@@ -17,7 +18,7 @@ export async function pickFiles(pdfsOnly = false): Promise<string[]> {
 }
 
 export function Toolbar({ stepHistory, onCompare }: { stepHistory: (type: "undo" | "redo") => void; onCompare: () => void }) {
-  const { state, dispatch, openPaths, toast, busy, updateNotice } = useWorkspace();
+  const { state, dispatch, openPaths, toast, busy, updateNotice, language, setLanguage } = useWorkspace();
   const sum = summarize(state);
 
   const undo = state.past[state.past.length - 1];
@@ -124,6 +125,7 @@ export function Toolbar({ stepHistory, onCompare }: { stepHistory: (type: "undo"
             </span>
           )}
         </div>
+        <LanguageSelect value={language} onChange={setLanguage} />
       </div>
     </header>
   );
