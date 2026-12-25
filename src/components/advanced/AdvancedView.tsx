@@ -7,6 +7,7 @@ import { formatBytes, formatIndex, formatMm } from "../../lib/format";
 import { msg, t } from "../../lib/i18n";
 import type { Armed } from "../../lib/placed";
 import { rotateRect, thumbKey } from "../../lib/store";
+import { BlankPageButton } from "../BlankPageButton";
 import { EmptyState } from "../EmptyState";
 import { Segmented, cx } from "../ui/controls";
 import type { FillState } from "./FillLayer";
@@ -214,6 +215,7 @@ export function AdvancedView({ engine, refreshEngine }: { engine: EngineStatus |
           >
             <RotateCw size={13} strokeWidth={1.5} />
           </button>
+          <BlankPageButton icon after={page.id} />
           <button
             className={cx("inline-flex items-center gap-1.5 h-7 px-2.5 text-[11px] font-semibold border rounded-xs", drawer ? "border-accent text-accent" : "border-line-strong text-muted hover:text-text")}
             aria-label={t("OCR text")}

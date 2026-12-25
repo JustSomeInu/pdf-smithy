@@ -44,6 +44,8 @@ export interface SourceInfo {
   bookmarks: Bookmark[];
   /** A photo or scan that became a page. */
   picture: boolean;
+  /** An empty page made in the app, without a file. */
+  blank?: boolean;
 }
 
 /** How photos and scans are put on their pages. */
@@ -343,6 +345,7 @@ export const api = {
   engineStatus: () => invoke<EngineStatus>("engine_status"),
   openFiles: (paths: string[], layout: PictureLayout, password?: string) => invoke<OpenResult>("open_files", { paths, password: password ?? null, layout, thumbWidth: thumbWidth() }),
   relayoutPictures: (sourceIds: string[], layout: PictureLayout) => invoke<SourceInfo[]>("relayout_pictures", { sourceIds, layout, thumbWidth: thumbWidth() }),
+  addBlankPage: (widthPt: number, heightPt: number) => invoke<SourceInfo>("add_blank_page", { widthPt, heightPt, thumbWidth: thumbWidth() }),
   cancelThumbnails: () => invoke<void>("cancel_thumbnails"),
   clearWorkspace: () => invoke<void>("clear_workspace"),
   closeSource: (id: string) => invoke<void>("close_source", { id }),

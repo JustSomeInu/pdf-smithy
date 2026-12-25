@@ -39,6 +39,20 @@ pub struct PageSpec {
     pub overlays: Vec<Overlay>,
 }
 
+/// A PDF of one empty page.
+pub fn blank_pdf(width: f32, height: f32) -> Document {
+    let mut doc = Document::with_version("1.7");
+    let pages = doc.new_object_id();
+    let page = doc.add_object(dictionary! {
+        "Type" => "Page", "Parent" => pages, "Resources" => Dictionary::new(),
+        "MediaBox" => vec![0.into(), 0.into(), width.into(), height.into()],
+    });
+    doc.objects.insert(pages, dictionary! { "Type" => "Pages", "Count" => 1, "Kids" => vec![page.into()] }.into());
+    let catalog = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages });
+    doc.trailer.set("Root", catalog);
+    doc
+}
+
 /// Where an output page ended up and how to map display coordinates onto it.
 #[derive(Debug, Clone)]
 pub struct AssembledPage {

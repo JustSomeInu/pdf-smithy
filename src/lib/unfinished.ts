@@ -74,7 +74,7 @@ export function useUnfinished(state: State, stateRef: RefObject<State>, dispatch
         setProblems(null);
         const { outputPath, leftOut } = r.project;
         dispatch({ type: "restore", work: fromProject(r.project, r.sources) });
-        const first = r.sources.find((s) => s);
+        const first = r.sources.find((s) => s?.path);
         if (!stateRef.current?.outputPath) {
           // A project from elsewhere does not decide where files are written.
           if (path === null && outputPath) dispatch({ type: "outputPath", path: outputPath });

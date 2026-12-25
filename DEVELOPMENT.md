@@ -87,6 +87,7 @@ The top toolbar contains a persistent segmented toggle switching between **`SIMP
   - Optional AES-256 User/Owner password protection and permission flags (print/copy restrictions) or password decryption for unlocked files.
 
 - **Photos and scans (`picture.rs`):** JPEG and PNG become a page (A4 with 10 mm margin by default; Letter or the photo's own size). JPEG data is kept as it is, turned by its EXIF orientation; EXIF, XMP and trailers are dropped. Changing the page size moves only photos with nothing on them yet.
+- **Blank pages:** `add_blank_page` makes a source of one empty page without a file (`blank`, empty path). Everything else treats it like any page; projects keep only its size. The new page is as big as the page before it as shown, with its turn and crop.
 - **Pages as pictures:** PNG or JPEG of the finished pages, through the same pipeline as the export, so redactions and crops hold.
 - **When finished:** sound, open folder, sleep; all off by default. `onFinish` / `maySleep` in `lib/finish.ts` decide: never sleep after a failure, a cancel, or with new work. Never call sleep in tests.
 

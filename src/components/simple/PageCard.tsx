@@ -94,7 +94,7 @@ export function CardBody({ page, index, total, source, thumb, selected, active, 
         <span className="ml-auto num text-[11px] text-muted">{info?.paper ?? ""}</span>
       </div>
       <div className="px-2 mb-2 num text-[11px] text-dim truncate" title={source?.name}>
-        {source?.name} · {t("p{n}", { n: page.pageIndex + 1 })}
+        {source?.blank ? t("Blank page") : `${source?.name} · ${t("p{n}", { n: page.pageIndex + 1 })}`}
         {page.rotation ? ` · ${page.rotation}°` : ""}
       </div>
     </div>

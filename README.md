@@ -47,7 +47,7 @@ Applications, or swap the `.AppImage`. Settings are kept.
 ## How to use it
 
 1. Press **Add files** or drop PDFs and photos on the window. Every page appears as a small picture.
-2. Drag pages into order. Select pages to turn, duplicate or delete them.
+2. Drag pages into order. Select pages to turn, duplicate or delete them, or insert a **Blank page**.
 3. At the bottom, choose the result: one PDF, one file per page, or only the selected pages.
 4. Choose how much to compress, or a size the file has to stay under, for example for a mail.
 5. Click the path under **Save as** to choose where it goes, then press **Export PDF**.

@@ -221,6 +221,7 @@ export type Action =
   | { type: "selectParity"; parity: "even" | "odd" }
   | { type: "rotate"; ids: string[]; delta: number }
   | { type: "duplicate"; ids: string[] }
+  | { type: "insertBlank"; source: SourceInfo; at: number }
   | { type: "delete"; ids: string[] }
   | { type: "setActive"; id: string | null }
   | { type: "setMode"; mode: Mode }
@@ -251,6 +252,20 @@ export type Action =
 
 let counter = 0;
 export const newId = () => `p${Date.now().toString(36)}${(counter++).toString(36)}`;
+
+const newPage = (sourceId: string, pageIndex: number): WorkPage => ({ id: newId(), sourceId, pageIndex, rotation: 0, redactions: [], highlights: [], placed: [], fields: {}, crop: null });
+
+/** Where an empty page goes and how big it is: after `afterId`, or at the end, as big as the page it follows will be. */
+export function blankPlace(state: State, afterId: string | null): { at: number; width: number; height: number } {
+  const i = state.pages.findIndex((p) => p.id === afterId);
+  const at = i < 0 ? state.pages.length : i + 1;
+  const page = state.pages[at - 1];
+  const info = page && state.sources[page.sourceId]?.pages[page.pageIndex];
+  if (!info) return { at, width: 595, height: 842 };
+  const [w, h] = page.rotation % 180 ? [info.heightPt, info.widthPt] : [info.widthPt, info.heightPt];
+  const c = page.crop ?? { top: 0, right: 0, bottom: 0, left: 0 };
+  return { at, width: w * (1 - c.left - c.right), height: h * (1 - c.top - c.bottom) };
+}
 
 /** Rotates a normalized rect inside the unit square by a multiple of 90° clockwise. */
 export function rotateRect(r: NormRect, delta: number): NormRect {
@@ -294,6 +309,7 @@ const EDITS: Partial<Record<Action["type"], string>> = {
   move: msg("Move pages"),
   rotate: msg("Rotate"),
   duplicate: msg("Duplicate"),
+  insertBlank: msg("Insert blank page"),
   delete: msg("Delete pages"),
   addRedaction: msg("Add redaction"),
   addRedactions: msg("Find & redact"),
@@ -353,7 +369,7 @@ function apply(state: State, a: Exclude<Action, { type: "undo" | "redo" }>): Sta
     case "addSources": {
       const sources = { ...state.sources };
       const added = a.sources.map((source) => {
-        const pages = source.pages.map((p): WorkPage => ({ id: newId(), sourceId: source.id, pageIndex: p.index, rotation: 0, redactions: [], highlights: [], placed: [], fields: {}, crop: null }));
+        const pages = source.pages.map((p) => newPage(source.id, p.index));
         sources[source.id] = source;
         return { source, pages };
       });
@@ -363,7 +379,7 @@ function apply(state: State, a: Exclude<Action, { type: "undo" | "redo" }>): Sta
         sources,
         sourceOrder: [...state.sourceOrder, ...a.sources.map((s) => s.id)],
         pages,
-        bookmarks: addFiles(state.bookmarks, state.pages, added, newId, new Set(Object.values(sources).flatMap((s) => (s.picture ? [s.id] : [])))),
+        bookmarks: addFiles(state.bookmarks, state.pages, added, newId, new Set(Object.values(sources).flatMap((s) => (s.picture || s.blank ? [s.id] : [])))),
         activePage: state.activePage ?? pages[0]?.id ?? null,
       };
     }
@@ -439,6 +455,20 @@ function apply(state: State, a: Exclude<Action, { type: "undo" | "redo" }>): Sta
         if (set.has(p.id)) pages.push({ ...p, id: newId(), redactions: [...p.redactions], highlights: [...p.highlights], placed: [...p.placed] });
       }
       return { ...state, pages };
+    }
+    case "insertBlank": {
+      const { source } = a;
+      const known = source.id in state.sources;
+      const page = newPage(source.id, 0);
+      return {
+        ...state,
+        sources: known ? state.sources : { ...state.sources, [source.id]: source },
+        sourceOrder: known ? state.sourceOrder : [...state.sourceOrder, source.id],
+        pages: [...state.pages.slice(0, a.at), page, ...state.pages.slice(a.at)],
+        selected: [page.id],
+        anchor: page.id,
+        activePage: page.id,
+      };
     }
     case "delete": {
       const set = new Set(a.ids);

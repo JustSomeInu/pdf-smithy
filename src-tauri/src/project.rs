@@ -71,6 +71,9 @@ pub struct FileRef {
     pub sha256: String,
     /// Set for photos and scans.
     pub layout: Option<PictureLayout>,
+    /// Size in points of an empty page, which has no file.
+    #[serde(default)]
+    pub blank: Option<[f32; 2]>,
     /// Form fields the user has filled in.
     #[serde(default)]
     pub fields: Values,
@@ -351,7 +354,7 @@ pub mod tests {
 
     fn file(path: &Path, bytes: &[u8]) -> FileRef {
         std::fs::write(path, bytes).unwrap();
-        FileRef { path: path.display().to_string(), name: path.file_name().unwrap().to_string_lossy().into(), size: bytes.len() as u64, sha256: hash(bytes), layout: None, fields: Values::new() }
+        FileRef { path: path.display().to_string(), name: path.file_name().unwrap().to_string_lossy().into(), size: bytes.len() as u64, sha256: hash(bytes), layout: None, blank: None, fields: Values::new() }
     }
 
     #[test]
@@ -407,7 +410,7 @@ pub mod tests {
             { "level": 0, "title": "Summary", "from": null, "heading": null, "page": 0, "y": null, "open": true },
         ]);
         let settings = json!({ "metadataEdits": { "title": "Smith file", "author": "Me" } });
-        let mut p = new(&job(&["a"], json!([page(0, 0, over, placed)]), marks, settings), |_| FileRef { path: "/a.pdf".into(), name: "a.pdf".into(), size: 0, sha256: String::new(), layout: None, fields: Values::new() });
+        let mut p = new(&job(&["a"], json!([page(0, 0, over, placed)]), marks, settings), |_| FileRef { path: "/a.pdf".into(), name: "a.pdf".into(), size: 0, sha256: String::new(), layout: None, blank: None, fields: Values::new() });
         p.drop_covered_items();
         assert!(p.has_typed_texts());
         p.drop_typed_texts(|t| t.contains("Smith"));

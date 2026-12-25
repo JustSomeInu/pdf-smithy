@@ -66,6 +66,8 @@ pub struct SourceInfo {
     pub bookmarks: Vec<Bookmark>,
     /// A photo or scan that became a page.
     pub picture: bool,
+    /// An empty page made here, without a file.
+    pub blank: bool,
 }
 
 #[derive(Default)]
@@ -189,8 +191,32 @@ fn source(path: &Path, bytes: Vec<u8>, size: u64, doc: Document, password: Optio
         metadata: metadata::inspect(&doc),
         bookmarks: outline::read(&doc),
         picture: layout.is_some(),
+        blank: false,
     };
     Source { path: path.to_path_buf(), bytes: Arc::new(bytes), password: password.map(String::from), doc: Arc::new(doc), info, layout, hash: OnceLock::new() }
+}
+
+/// An empty page of the given size in points. It counts as a file, but there is none.
+fn blank_source(width: f32, height: f32, color: usize) -> ApiResult<Source> {
+    let side = |v: f32| if v.is_finite() { v.clamp(3.0, 14400.0) } else { 595.0 };
+    let mut doc = assembler::blank_pdf(side(width), side(height));
+    let mut bytes = Vec::new();
+    doc.save_to(&mut bytes)?;
+    let mut src = source(Path::new(""), bytes, 0, doc, None, color, None);
+    src.info.blank = true;
+    // There is nothing on it to recognize.
+    src.info.pages.iter_mut().for_each(|p| p.has_text = true);
+    Ok(src)
+}
+
+/// Adds an empty page as a file of its own.
+#[tauri::command]
+pub async fn add_blank_page(app: AppHandle, state: State<'_, AppState>, width_pt: f32, height_pt: f32, thumb_width: Option<u32>) -> ApiResult<SourceInfo> {
+    let color = state.next_color.fetch_add(1, Ordering::Relaxed);
+    let src = blocking(move || blank_source(width_pt, height_pt, color)).await?;
+    let info = src.info.clone();
+    add_sources(app, &state, vec![Arc::new(src)], thumb_width);
+    Ok(info)
 }
 
 /// Opens PDFs and pictures, returns their page inventory immediately and streams thumbnails
@@ -425,7 +451,7 @@ fn find_in_sources(groups: Vec<(Arc<Source>, Vec<FindTarget>)>, query: &search::
         out.extend(targets.iter().zip(found).map(|(t, f)| FoundPage {
             source_id: t.source_id.clone(),
             page_index: t.page_index,
-            searchable: f.searchable,
+            searchable: f.searchable || src.info.blank,
             matches: f.matches,
         }));
     }
@@ -646,7 +672,7 @@ pub async fn sleep_now() -> ApiResult<()> {
 #[tauri::command]
 pub async fn error_report(state: State<'_, AppState>, error: String, mut files: Vec<String>, context: std::collections::BTreeMap<String, String>) -> ApiResult<String> {
     for open in [&state.sources, &state.compared] {
-        files.extend(open.lock().unwrap().values().map(|s| s.info.path.clone()));
+        files.extend(open.lock().unwrap().values().map(|s| s.info.path.clone()).filter(|p| !p.is_empty()));
     }
     files.sort();
     files.dedup();
@@ -659,7 +685,7 @@ fn describe(job: SaveJob, sources: &HashMap<String, Arc<Source>>) -> ApiResult<P
     let files: Vec<&Arc<Source>> = job.files.iter().map(|f| sources.get(&f.source_id).ok_or_else(|| ApiError::with_code("A file is no longer open", "not_found"))).collect::<ApiResult<_>>()?;
     let mut project = project::new(&job, |i| {
         let src = files[i];
-        project::FileRef { path: src.info.path.clone(), name: src.info.name.clone(), size: src.info.size, sha256: src.file_hash().into(), layout: src.layout, fields: Default::default() }
+        project::FileRef { path: src.info.path.clone(), name: src.info.name.clone(), size: src.info.size, sha256: src.file_hash().into(), layout: src.layout, blank: src.info.blank.then(|| src.info.pages.first().map(|p| [p.width_pt, p.height_pt])).flatten(), fields: Default::default() }
     });
     for (i, src) in files.iter().enumerate().filter(|(i, _)| !job.files[*i].fields.is_empty()) {
         project.keep_fields(i, &job.files[i].fields, &forms::list(&src.doc));
@@ -771,6 +797,9 @@ fn open_project_files(project: &Project, folder: Option<&Path>, passwords: &Hash
         .enumerate()
         .map(|(i, file)| {
             let problem = |reason| Problem { file: i, name: file.name.clone(), path: file.path.clone(), reason };
+            if let Some([w, h]) = file.blank {
+                return blank_source(w, h, first_color + i).map_err(|_| problem(Reason::Unreadable));
+            }
             let path = file.locate(folder).map_err(problem)?;
             open_file(&path, passwords.get(&i).map(String::as_str), first_color + i, file.layout.unwrap_or_default())
                 .map_err(|e| problem(if e.code.as_deref() == Some("password") { Reason::Locked } else { Reason::Unreadable }))
@@ -2108,6 +2137,33 @@ mod tests {
 
     /// Jobs written before placed items and forms existed still mean the same.
     #[test]
+    fn blank_pages_are_exported_and_kept_in_projects() {
+        let dir = tempfile::tempdir().unwrap();
+        let pdf = dir.path().join("a.pdf");
+        text_pdf(&["one", "two"]).save(&pdf).unwrap();
+        let open = [open_one(&pdf, None, 0).unwrap(), blank_source(842.0, 595.0, 1).unwrap()].map(Arc::new);
+        let ids = [open[0].info.id.as_str(), open[1].info.id.as_str()];
+        let sources: HashMap<String, Arc<Source>> = open.iter().map(|s| (s.info.id.clone(), s.clone())).collect();
+        assert!(open[1].info.blank && open[1].info.pages[0].has_text);
+        let mut job = job_with(None, true);
+        job.pages = [(0, 0), (1, 0), (0, 1), (1, 0)].map(|(f, page_index): (usize, u32)| PageSpec { source_id: ids[f].into(), page_index, ..Default::default() }).into();
+        job.output_path = dir.path().join("out.pdf").display().to_string();
+        run_export(&|_, _| {}, &job, &sources, &AtomicBool::new(false)).unwrap();
+        let out = Document::load(dir.path().join("out.pdf")).unwrap();
+        let sizes: Vec<_> = out.get_pages().into_values().map(|p| content::page_box(&out, p)).map(|b| (b.width(), b.height())).collect();
+        assert_eq!(sizes, [(612.0, 792.0), (842.0, 595.0), (612.0, 792.0), (842.0, 595.0)]);
+
+        let none = serde_json::json!([]);
+        let pages = serde_json::json!([project::tests::page(1, 0, none.clone(), none.clone())]);
+        let path = dir.path().join("work.pdfanvil");
+        project::write(&path, &describe(project::tests::job(&ids, pages, none, serde_json::json!({})), &sources).unwrap()).unwrap();
+        let back = open_project_files(&project::read(&path).unwrap(), path.parent(), &HashMap::new(), 0);
+        let blank = back[1].as_ref().ok().unwrap();
+        assert!(blank.info.blank && blank.info.pages[0].width_pt == 842.0);
+        assert!(back[0].is_ok());
+    }
+
+    #[test]
     fn older_jobs_still_load() {
         let job: ExportJob = serde_json::from_str(r#"{"pages":[{"sourceId":"a","pageIndex":0}],"outputMode":"merge","outputPath":"x.pdf","compression":null,"metadata":null,"password":null}"#).unwrap();
         assert!(job.pages[0].overlays.is_empty() && job.images.is_empty() && job.fields.is_empty() && !job.flatten_forms);
@@ -2136,7 +2192,7 @@ mod tests {
         assert_eq!(p[11], PathBuf::from("/tmp/out-p12.pdf"));
         let p = split_paths(Path::new("/tmp/out.pdf"), 11, 5);
         assert_eq!(p, ["/tmp/out-p01-05.pdf", "/tmp/out-p06-10.pdf", "/tmp/out-p11.pdf"].map(PathBuf::from));
-        assert_eq!(split_ranges(3, u32::MAX), [1..=3]);
+        assert_eq!(split_ranges(3, u32::MAX), vec![1..=3u32; 1]);
         assert_eq!(split_ranges(2, 0), [1..=1, 2..=2]);
     }
 

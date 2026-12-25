@@ -57,6 +57,7 @@ pub fn run() {
             commands::open_download_page,
             commands::engine_status,
             commands::open_files,
+            commands::add_blank_page,
             commands::relayout_pictures,
             commands::cancel_thumbnails,
             commands::clear_workspace,

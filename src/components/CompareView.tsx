@@ -28,7 +28,7 @@ const TAGS: Record<CompareRow["kind"], { label: string; tone: string }> = {
 
 export function CompareView({ onClose, drop }: { onClose: () => void; drop: MutableRefObject<((paths: string[]) => void) | null> }) {
   const { state } = useWorkspace();
-  const used = useMemo(() => state.sourceOrder.filter((id) => state.pages.some((p) => p.sourceId === id)).map((id) => state.sources[id]), [state.sourceOrder, state.pages, state.sources]);
+  const used = useMemo(() => state.sourceOrder.filter((id) => state.pages.some((p) => p.sourceId === id)).map((id) => state.sources[id]).filter((s) => !s.blank), [state.sourceOrder, state.pages, state.sources]);
   const [files, setFiles] = useState<Files>({ a: used[0] ?? null, b: used[1] ?? null });
   const [report, setReport] = useState<CompareReport | null>(null);
   const [progress, setProgress] = useState<CompareProgress | null>(null);

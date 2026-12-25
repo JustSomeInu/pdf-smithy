@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { RotateCcw, RotateCw, Copy, Trash2 } from "lucide-react";
 import { useWorkspace } from "../../lib/context";
 import { parsePageRanges } from "../../lib/ranges";
+import { BlankPageButton } from "../BlankPageButton";
 import { Button, cx } from "../ui/controls";
 import { t } from "../../lib/i18n";
 
@@ -50,6 +51,7 @@ export function SelectionBar() {
         <Button size="sm" disabled={!n} onClick={() => dispatch({ type: "rotate", ids, delta: 90 })}>
           <RotateCw size={12} strokeWidth={1.5} /> 90°
         </Button>
+        <BlankPageButton after={state.pages.filter((p) => ids.includes(p.id)).pop()?.id ?? null} />
         <Button size="sm" disabled={!n} aria-label={t("Duplicate")} title={t("Duplicate")} onClick={() => dispatch({ type: "duplicate", ids })}>
           <Copy size={12} strokeWidth={1.5} /> <span className="max-[1100px]:hidden">{t("Duplicate")}</span>
         </Button>
