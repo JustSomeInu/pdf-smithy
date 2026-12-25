@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { tm } from "./messages";
 import type { Project, SaveJob } from "./project";
+import type { StampColor, StampPosition } from "./stamp";
 
 export interface PageInfo {
   index: number;
@@ -238,6 +239,19 @@ export interface PageNumbers {
   skipFirst: boolean;
 }
 
+/** See `StampSettings`. Shares instead of percent. */
+export interface Stamp {
+  text: string;
+  /** Data URL of a logo, used instead of the text. */
+  image: string | null;
+  position: StampPosition;
+  size: number;
+  opacity: number;
+  color: StampColor;
+  /** Places in the output, or null for all pages. */
+  pages: number[] | null;
+}
+
 export interface ExportJob {
   pages: PageSpec[];
   outputMode: OutputMode;
@@ -256,6 +270,7 @@ export interface ExportJob {
   cleanUnused: boolean;
   password: PasswordOptions | null;
   pageNumbers: PageNumbers | null;
+  stamp: Stamp | null;
   /** Pictures used by the pages' overlays, as data URLs by id. */
   images: Record<string, string>;
   /** Changed form field values by source id. */

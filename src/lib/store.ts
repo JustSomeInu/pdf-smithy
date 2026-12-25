@@ -3,6 +3,7 @@ import type { FieldValues, Highlight, HighlightColor, InkColor, Margins, Metadat
 import { addFiles, forPages, prune, type WorkBookmark } from "./bookmarks";
 import { msg } from "./i18n";
 import type { Restored } from "./project";
+import type { StampSettings } from "./stamp";
 
 export interface WorkPage {
   id: string;
@@ -42,6 +43,7 @@ export interface Settings {
   password: PasswordOptions | null;
   splitEvery: number;
   pageNumbers: PageNumbers | null;
+  stamp: StampSettings | null;
   /** Colour and text size for newly placed items. */
   inkColor: InkColor;
   textSize: number;
@@ -126,6 +128,7 @@ export const defaultSettings: Settings = {
   password: null,
   splitEvery: 1,
   pageNumbers: null,
+  stamp: null,
   inkColor: "black",
   textSize: 11,
   flattenForms: false,
@@ -581,6 +584,7 @@ export function reportContext(state: State): Record<string, string> {
     "Size limit": s.maxMb ? `${s.maxMb} MB` : "none",
     Redactions: count((p) => p.redactions.length),
     "Placed items": count((p) => p.placed.length),
+    Stamp: s.stamp ? `${s.stamp.kind}, ${s.stamp.position}` : "none",
     "Form fields filled in": count((p) => Object.keys(p.fields).length),
     OCR: `${s.autoOcr ? "automatic" : "off"}, ${s.ocrLanguage}, ${Object.keys(state.ocr).length} pages read`,
     "Password set": s.password?.user || s.password?.owner ? "yes" : "no",

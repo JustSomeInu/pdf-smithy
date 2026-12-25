@@ -55,6 +55,8 @@ Applications, or swap the `.AppImage`. Settings are kept.
 **Redacting:** switch to **Advanced**, draw boxes over what nobody should see, and export. The text and
 pictures under the boxes are removed from the file, not just covered.
 
+**Stamp:** in **Advanced**, put a word such as DRAFT or a logo on all pages or some of them.
+
 ## Privacy
 
 Files never leave the computer. The only download is the model for text recognition, once per language, when it is first used. If **Tell me about new versions** is turned on (it is off at first), the app asks GitHub once per start whether there is one.

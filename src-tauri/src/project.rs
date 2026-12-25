@@ -236,11 +236,15 @@ impl Project {
         self.settings.get_mut("metadataEdits")?.as_object_mut()
     }
 
-    pub fn has_typed_texts(&mut self) -> bool {
-        self.bookmarks.iter().any(|b| b.title.is_some()) || self.metadata_edits().is_some_and(|m| !m.is_empty())
+    fn stamp_text(&mut self) -> Option<&mut Value> {
+        self.settings.get_mut("stamp")?.get_mut("text")
     }
 
-    /// Bookmark titles and document properties the user has typed, if `telling` says so.
+    pub fn has_typed_texts(&mut self) -> bool {
+        self.bookmarks.iter().any(|b| b.title.is_some()) || self.metadata_edits().is_some_and(|m| !m.is_empty()) || self.stamp_text().is_some_and(|t| t.as_str().is_some_and(|t| !t.is_empty()))
+    }
+
+    /// Bookmark titles, document properties and the stamp the user has typed, if `telling` says so.
     pub fn drop_typed_texts(&mut self, telling: impl Fn(&str) -> bool) {
         let mut dropped = false;
         for b in &mut self.bookmarks {
@@ -255,6 +259,10 @@ impl Project {
                 dropped |= !keep;
                 keep
             });
+        }
+        if let Some(text) = self.stamp_text().filter(|t| t.as_str().is_some_and(&telling)) {
+            *text = "".into();
+            dropped = true;
         }
         if dropped {
             self.note("typedText");
@@ -409,7 +417,7 @@ pub mod tests {
             { "level": 0, "title": "About Smith", "from": null, "heading": null, "page": 0, "y": null, "open": true },
             { "level": 0, "title": "Summary", "from": null, "heading": null, "page": 0, "y": null, "open": true },
         ]);
-        let settings = json!({ "metadataEdits": { "title": "Smith file", "author": "Me" } });
+        let settings = json!({ "metadataEdits": { "title": "Smith file", "author": "Me" }, "stamp": { "kind": "text", "text": "For Smith" } });
         let mut p = new(&job(&["a"], json!([page(0, 0, over, placed)]), marks, settings), |_| FileRef { path: "/a.pdf".into(), name: "a.pdf".into(), size: 0, sha256: String::new(), layout: None, blank: None, fields: Values::new() });
         p.drop_covered_items();
         assert!(p.has_typed_texts());

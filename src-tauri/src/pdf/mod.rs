@@ -19,6 +19,7 @@ pub mod picture;
 pub mod redactor;
 pub mod renderer;
 pub mod search;
+pub mod stamp;
 pub mod std_widths;
 pub mod textfont;
 

@@ -30,6 +30,7 @@ use crate::pdf::markup::{self, RedactStyle};
 use crate::pdf::redactor::{self, RedactStats};
 use crate::pdf::renderer::{self, PageInfo, ThumbJob};
 use crate::pdf::search;
+use crate::pdf::stamp::{self, Stamp};
 use crate::pdf::textfont;
 use crate::project::{self, Problem, Project, Reason, SaveJob};
 use crate::report;
@@ -598,6 +599,8 @@ pub struct ExportJob {
     pub password: Option<PasswordOptions>,
     #[serde(default)]
     pub page_numbers: Option<PageNumbers>,
+    #[serde(default)]
+    pub stamp: Option<Stamp>,
     /// Signature pictures the pages' overlays refer to, as `data:` URLs by id.
     #[serde(default)]
     pub images: HashMap<String, String>,
@@ -1017,6 +1020,10 @@ fn build(emit: Emit, job: &ExportJob, sources: &HashMap<String, Arc<Source>>, ab
         }
     }
 
+    if let Some(bad) = job.stamp.as_ref().filter(|s| s.image.is_none()).map(|s| textfont::font().unsupported(&s.text)).filter(|b| !b.is_empty()) {
+        return Err(ApiError::with_code(format!("The stamp has characters that cannot be printed: {bad}"), "unsupported_text"));
+    }
+
     // Fields are filled in the sources themselves, so that redaction, pixelated covers and OCR
     // all work on what the page will show.
     let mut filled = sources.clone();
@@ -1202,7 +1209,13 @@ fn build(emit: Emit, job: &ExportJob, sources: &HashMap<String, Arc<Source>>, ab
         check()?;
     }
 
-    // After the check, which would take a number printed over a box for leftover text.
+    // After the check, which would take a number or letter printed over a box for leftover text.
+    if let Some(stamp) = &job.stamp {
+        let ids: Vec<_> = pages.iter().map(|p| p.page_id).collect();
+        let first = doc.max_id;
+        stamp::paint(&mut doc, &ids, stamp, &redacted_rects).map_err(ApiError::new)?;
+        placed_images.extend(doc.objects.keys().filter(|id| id.0 > first));
+    }
     if let Some(opts) = &job.page_numbers {
         let ids: Vec<_> = pages.iter().map(|p| p.page_id).collect();
         numbering::paint(&mut doc, &ids, opts).map_err(ApiError::new)?;
@@ -1486,6 +1499,7 @@ mod tests {
             clean_unused: clean,
             password,
             page_numbers: None,
+            stamp: None,
             images: HashMap::new(),
             fields: HashMap::new(),
             flatten_forms: false,
@@ -2136,6 +2150,67 @@ mod tests {
     }
 
     /// Jobs written before placed items and forms existed still mean the same.
+    #[test]
+    fn a_stamp_does_not_bring_back_what_is_redacted() {
+        use crate::pdf::stamp::{tests::stamp, StampPosition};
+        if !crate::pdf::renderer::init(None) {
+            eprintln!("pdfium not available; skipping");
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let run = |input: &str, output: &str, boxed: NormRect, change: &dyn Fn(&mut ExportJob)| {
+            let src = open_one(&dir.path().join(input), None, 0).unwrap();
+            let id = src.info.id.clone();
+            let mut job = job_with(None, true);
+            job.pages = vec![PageSpec { source_id: id.clone(), redactions: vec![markup::Redaction { rect: boxed, style: RedactStyle::Black }], ..Default::default() }, PageSpec { source_id: id.clone(), ..Default::default() }];
+            job.output_path = dir.path().join(output).display().to_string();
+            change(&mut job);
+            run_export(&|_, _| {}, &job, &HashMap::from([(id, Arc::new(src))]), &AtomicBool::new(false)).unwrap();
+            std::fs::read(dir.path().join(output)).unwrap()
+        };
+        let words = |pdf: &[u8]| -> Vec<String> {
+            let doc = Document::load_mem(pdf).unwrap();
+            let ids = doc.get_pages();
+            let pages: Vec<_> = ids.values().map(|p| (content::page_box(&doc, *p), 0)).collect();
+            ["SECRET", "Prüfung"].iter().map(|w| {
+                let q: search::Query = serde_json::from_value(serde_json::json!({ "kind": "text", "text": w, "matchCase": true, "wholeWord": false })).unwrap();
+                let pages: Vec<_> = pages.iter().enumerate().map(|(i, (bbox, rotation))| search::SearchPage { index: i as u32, bbox: *bbox, rotation: *rotation, words: None }).collect();
+                format!("{:?}", search::search_pages(pdf, None, &pages, &q).unwrap().iter().map(|p| p.matches.len()).collect::<Vec<_>>())
+            }).collect()
+        };
+        text_pdf(&["SECRET"]).save(dir.path().join("a.pdf")).unwrap();
+        // A box over the text and most of the middle of the page.
+        let big = NormRect { x: 0.05, y: 0.05, w: 0.9, h: 0.5 };
+        let full = |job: &mut ExportJob| {
+            job.stamp = Some(Stamp { opacity: 1.0, size: 1.0, ..stamp("Prüfung", StampPosition::Diagonal) });
+            job.pages.truncate(1);
+        };
+        for limit in [None, Some(5_000_000)] {
+            let pdf = run("a.pdf", if limit.is_some() { "fit.pdf" } else { "out.pdf" }, big, &|job| {
+                full(job);
+                job.max_bytes = limit;
+            });
+            assert_eq!(words(&pdf), ["[0]", "[1]"]);
+            let img = renderer::render_page(&pdf, None, 0, 400, 0).unwrap().to_rgb8();
+            let red = |y0: u32, y1: u32| img.enumerate_pixels().filter(|(_, y, p)| (y0..y1).contains(y) && p[0] > 150 && p[1] < 90).count();
+            assert_eq!(red(img.height() * 6 / 100, img.height() * 54 / 100), 0, "the box stays solid");
+            assert!(red(img.height() * 56 / 100, img.height()) > 100, "the stamp shows elsewhere");
+        }
+
+        // A stamped file can be redacted itself. The stamp is shared by both pages.
+        std::fs::write(dir.path().join("b.pdf"), {
+            let src = open_one(&dir.path().join("a.pdf"), None, 0).unwrap();
+            let mut two = assembler::assemble(&HashMap::from([(src.info.id.clone(), src.doc.as_ref())]), &[0, 0].map(|_| PageSpec { source_id: src.info.id.clone(), ..Default::default() })).unwrap().0;
+            let ids: Vec<_> = two.get_pages().into_values().collect();
+            stamp::paint(&mut two, &ids, &stamp("Prüfung", StampPosition::Center), &[]).unwrap();
+            let mut b = Vec::new();
+            two.save_to(&mut b).unwrap();
+            b
+        }).unwrap();
+        let pdf = run("b.pdf", "again.pdf", NormRect { x: 0.0, y: 0.3, w: 1.0, h: 0.4 }, &|job| job.pages[1].page_index = 1);
+        assert_eq!(words(&pdf), ["[1, 1]", "[0, 1]"]);
+    }
+
     #[test]
     fn blank_pages_are_exported_and_kept_in_projects() {
         let dir = tempfile::tempdir().unwrap();

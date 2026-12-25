@@ -32,6 +32,7 @@ const MESSAGES = [
   msg("Pictures were reduced to {dpi} DPI (quality {quality}) to stay under {limit}"),
   msg("Page {n} is too large for {dpi} DPI. Choose a lower resolution"),
   msg("The text placed on page {n} has characters that cannot be printed: {bad}"),
+  msg("The stamp has characters that cannot be printed: {bad}"),
   msg("The field “{field}” in {file} has characters that cannot be printed: {bad}"),
   msg("The text in field “{field}” is longer than the field and is cut off"),
   msg("Form fields were removed together with the values you filled in. Choose “Make fixed” for the form to keep them"),

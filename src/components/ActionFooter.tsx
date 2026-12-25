@@ -7,6 +7,7 @@ import { exported } from "../lib/bookmarks";
 import { useWorkspace } from "../lib/context";
 import { basename, formatBytes, formatDelta, pad2 } from "../lib/format";
 import { summarize, thumbKey, type State, type WorkPage } from "../lib/store";
+import { stampJob } from "../lib/stamp";
 import { Button, cx } from "./ui/controls";
 import { Question, type QuestionProps } from "./Question";
 import { msg, t } from "../lib/i18n";
@@ -57,6 +58,7 @@ export function buildJob(state: State, overwrite: boolean, uncheckedBookmarks: E
     cleanUnused: s.cleanUnused,
     password: s.password && (s.password.user || s.password.owner) ? s.password : null,
     pageNumbers: s.pageNumbers,
+    stamp: stampJob(s.stamp, pages.map((p) => state.pages.indexOf(p))),
     images: Object.fromEntries(pages.flatMap((p) => p.placed.flatMap((o) => (o.kind === "image" ? [[o.imageId, state.images[o.imageId].url]] : [])))),
     fields: Object.fromEntries(pages.map((p) => [p.sourceId, p.fields])),
     flattenForms: s.flattenForms,

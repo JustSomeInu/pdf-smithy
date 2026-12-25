@@ -179,8 +179,8 @@ export const de: Record<string, string> = {
   "Signatures that are not remembered on this computer were not kept. Place them again.": "Unterschriften, die nicht auf diesem Computer gespeichert sind, fehlen. Bitte neu platzieren.",
   "Recognized text was not kept. Run OCR again.": "Erkannter Text wurde nicht gespeichert. Texterkennung bitte erneut starten.",
   "Text under redaction boxes was not kept.": "Text unter Schwärzungen wurde nicht gespeichert.",
-  "Bookmark titles or document properties that may repeat redacted text were not kept.":
-    "Lesezeichen oder Dokumenteigenschaften, die geschwärzten Text wiederholen könnten, wurden nicht gespeichert.",
+  "Bookmark titles, document properties or stamps that may repeat redacted text were not kept.":
+    "Lesezeichentitel, Dokumentangaben oder Stempel, die geschwärzten Text wiederholen könnten, wurden nicht gespeichert.",
 
   // Tools
   "Downloading {name}": "{name} wird geladen",
@@ -616,4 +616,29 @@ export const de: Record<string, string> = {
   "Open the download page": "Download-Seite öffnen",
   "Tell me about new versions": "Neue Versionen melden",
   "Asks GitHub once at each start. Nothing is installed.": "Fragt bei jedem Start einmal bei GitHub nach. Installiert wird nichts.",
+
+  // Stamp
+  Stamp: "Stempel",
+  DRAFT: "ENTWURF",
+  "Put a word or logo on the pages": "Wort oder Logo auf die Seiten setzen",
+  "What to stamp": "Inhalt des Stempels",
+  Logo: "Logo",
+  "Text of the stamp": "Text des Stempels",
+  "Cannot be printed: {bad}": "Nicht druckbar: {bad}",
+  "Choose a logo": "Logo auswählen",
+  "Choose a logo…": "Logo auswählen…",
+  Pictures: "Bilder",
+  Diagonal: "Schräg",
+  Centre: "Mitte",
+  Red: "Rot",
+  Grey: "Grau",
+  Blue: "Blau",
+  Black: "Schwarz",
+  Opacity: "Deckkraft",
+  "Pages to stamp": "Seiten für den Stempel",
+  "Only some": "Nur einige",
+  "Take selection": "Auswahl übernehmen",
+  "Counted in each file.": "In jeder Datei gezählt.",
+  "Page numbers in the current order.": "Seitenzahlen in der aktuellen Reihenfolge.",
+  "The stamp has characters that cannot be printed: {bad}": "Der Stempel enthält Zeichen, die nicht gedruckt werden können: {bad}",
 };

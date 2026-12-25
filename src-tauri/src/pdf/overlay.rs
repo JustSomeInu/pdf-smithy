@@ -100,7 +100,7 @@ fn frame(bbox: &Rect, rotation: i32, o: &Overlay) -> Frame {
     Frame { to_user: Matrix::new(x.0, x.1, y.0, y.1, origin.0, origin.1), w: if turned { h } else { w }, h: if turned { w } else { h } }
 }
 
-fn cm(m: &Matrix) -> String {
+pub fn cm(m: &Matrix) -> String {
     format!("{:.4} {:.4} {:.4} {:.4} {:.3} {:.3} cm\n", m.a, m.b, m.c, m.d, m.e, m.f)
 }
 
@@ -139,7 +139,7 @@ fn mark_ops(shape: MarkShape, color: Ink, f: &Frame) -> String {
     }
 }
 
-fn image_object(doc: &mut Document, img: &RgbaImage) -> ObjectId {
+pub fn image_object(doc: &mut Document, img: &RgbaImage) -> ObjectId {
     let (w, h) = img.dimensions();
     let base = |space: &str| {
         dictionary! {
@@ -156,6 +156,25 @@ fn image_object(doc: &mut Document, img: &RgbaImage) -> ObjectId {
         dict.set("SMask", mask);
     }
     doc.add_object(Stream::new(dict, encode_flate(&rgb)))
+}
+
+/// Clips what follows to everything except the boxes, on a page whose visible box is `bbox`.
+pub fn leave_out(bbox: &Rect, boxes: &[Rect]) -> String {
+    // One clip per box, as overlapping ones would cancel out.
+    let clip = |b: &Rect| {
+        format!(
+            "{:.3} {:.3} {:.3} {:.3} re {:.3} {:.3} {:.3} {:.3} re W* n\n",
+            bbox.x0.min(b.x0) - 1000.0,
+            bbox.y0.min(b.y0) - 1000.0,
+            bbox.width().max(b.width()) + 3000.0,
+            bbox.height().max(b.height()) + 3000.0,
+            b.x0,
+            b.y0,
+            b.width(),
+            b.height()
+        )
+    };
+    boxes.iter().map(clip).collect()
 }
 
 /// Makes the pixels under the boxes transparent. `unit_to_user` places the image's unit square.
@@ -238,20 +257,7 @@ impl Painter {
                 }
             };
             ops.push_str("q\n");
-            for b in if matches!(o.item, OverlayItem::Text { .. }) { redacted } else { &boxes } {
-                // Everything except the box; one clip per box, as overlapping ones would cancel out.
-                ops.push_str(&format!(
-                    "{:.3} {:.3} {:.3} {:.3} re {:.3} {:.3} {:.3} {:.3} re W* n\n",
-                    bbox.x0.min(b.x0) - 1000.0,
-                    bbox.y0.min(b.y0) - 1000.0,
-                    bbox.width().max(b.width()) + 3000.0,
-                    bbox.height().max(b.height()) + 3000.0,
-                    b.x0,
-                    b.y0,
-                    b.width(),
-                    b.height()
-                ));
-            }
+            ops.push_str(&leave_out(bbox, if matches!(o.item, OverlayItem::Text { .. }) { redacted } else { &boxes }));
             ops.push_str(&cm(&f.to_user));
             ops.push_str(&body);
             ops.push_str("Q\n");
@@ -265,7 +271,7 @@ impl Painter {
     }
 }
 
-fn decode_data_url(url: &str) -> Result<RgbaImage, String> {
+pub fn decode_data_url(url: &str) -> Result<RgbaImage, String> {
     let data = url.split_once("base64,").ok_or("not a picture")?.1;
     let bytes = base64::engine::general_purpose::STANDARD.decode(data).map_err(|_| "damaged picture data")?;
     Ok(image::load_from_memory(&bytes).map_err(|e| format!("cannot read a placed picture: {e}"))?.to_rgba8())

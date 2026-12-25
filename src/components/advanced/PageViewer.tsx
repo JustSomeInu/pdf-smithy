@@ -4,6 +4,8 @@ import { api, type Margins, type NormRect } from "../../lib/api";
 import { useWorkspace } from "../../lib/context";
 import { rotateRect, thumbKey, type WorkPage } from "../../lib/store";
 import { HIGHLIGHT_COLORS, ObscuredPreview, PlacedItems, REDACT_STYLES, pageSize, pct } from "../marks";
+import { StampPreview } from "../StampPreview";
+import { stampedPages, stampShows } from "../../lib/stamp";
 import { cx } from "../ui/controls";
 import { FillLayer, type FillState, type LiveItem } from "./FillLayer";
 import { t } from "../../lib/i18n";
@@ -117,6 +119,8 @@ export function PageViewer({
   };
 
   const crop = tool === "crop" && cropDraft ? cropDraft : page.crop;
+  const { stamp } = state.settings;
+  const stamped = stampShows(stamp) && stampedPages(stamp, state.pages.length).includes(state.pages.indexOf(page));
   const ocr = state.ocr[thumbKey(page.sourceId, page.pageIndex)];
 
   return (
@@ -171,6 +175,8 @@ export function PageViewer({
             size={{ w: wPt, h: hPt }}
             images={state.images}
           />
+
+          {stamped && <StampPreview stamp={stamp} size={{ w: wPt, h: hPt }} crop={crop} />}
 
           {page.redactions.map((r, i) =>
             previewRedactions ? (

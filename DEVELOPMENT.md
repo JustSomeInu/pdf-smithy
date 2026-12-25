@@ -78,6 +78,7 @@ The top toolbar contains a persistent segmented toggle switching between **`SIMP
   - Only title, page and height are carried over. Never copy colours, actions, named destinations or structure links from an old outline.
   - With redactions, the text under all boxes is read before it is removed (`covered.rs`), and a title that repeats it is exported as `Redacted`, with a warning. If a box covers something unreadable (a scan) or pdfium is missing, the export stops with `bookmark_check` and the UI asks whether to keep the bookmarks or leave them out. Bookmarks to redacted pages open them at the top.
 - **Page Numbers:** optionally print `3` or `3 / 12` on exported pages (position, start number, skip first page).
+- **Stamp (`stamp.rs`, `lib/stamp.ts`):** a line of text or a PNG/JPEG logo on all or some exported pages (positions in the current order). One form object is shared by all pages. It is painted after the redaction check and leaves out the redaction boxes. The preview follows the same placing rules; change both together. A project keeps the stamp with its logo, but not a text that repeats what a box covers.
 - **Granular Compression & Optimization Controls:**
   - Target image DPI cap (`72`–`300 DPI`), JPEG re-encode quality (`1–100`), `Convert images to grayscale`, `Remove comments and form fields`, and `Clean up unused parts`.
 - **Offline OCR & Text Layer Drawer:**
@@ -115,7 +116,7 @@ The top toolbar contains a persistent segmented toggle switching between **`SIMP
 
 ## Repository & CI Standards
 - Organize Rust modules cleanly under `src-tauri/src/`:
-  - `pdf/` (`renderer.rs`, `assembler.rs`, `compressor.rs`, `redactor.rs`, `ocr.rs`, `metadata.rs`, `search.rs`, `numbering.rs`, `overlay.rs`, `forms.rs`, `textfont.rs`, `compare.rs`, `outline.rs`, `covered.rs`)
+  - `pdf/` (`renderer.rs`, `assembler.rs`, `compressor.rs`, `redactor.rs`, `ocr.rs`, `metadata.rs`, `search.rs`, `numbering.rs`, `stamp.rs`, `overlay.rs`, `forms.rs`, `textfont.rs`, `compare.rs`, `outline.rs`, `covered.rs`)
   - `commands.rs` (Tauri IPC commands)
 - Releases (`.github/workflows/release.yml`): pushing a tag `v<version>` that equals the version in `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml` builds exactly one file per system into a draft: `PDF-Smithy_<version>_aarch64.dmg`, `PDF-Smithy_<version>_x64-setup.exe` (NSIS, per user) and `PDF-Smithy_<version>_amd64.AppImage`. The publish job adds `SHA256SUMS.txt` and publishes only when every build succeeded. Smithy Hub finds the files by the ends of these names, so do not change them or add other kinds of installers. A manual run only builds and tests; it keeps nothing. The workflow fetches and bundles the `pdfium` library of each system, so the files work without anything else installed.
 - Run `cargo test`, `npm test` and `npm run build` at every milestone to verify zero warnings and clean compilation.

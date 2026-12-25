@@ -3,6 +3,7 @@
 import type { FieldValues, Highlight, Margins, Placed, PictureLayout, Redaction, SignatureImage, SourceInfo } from "./api";
 import type { WorkBookmark } from "./bookmarks";
 import { msg } from "./i18n";
+import { savedStamp } from "./stamp";
 import { COMPRESSION_PRESETS, defaultSettings, newId, thumbKey, type Settings, type State, type WorkPage } from "./store";
 
 type WithoutId<T> = T extends unknown ? Omit<T, "id"> : never;
@@ -52,7 +53,7 @@ export const LEFT_OUT: Record<string, string> = {
   signatures: msg("Signatures that are not remembered on this computer were not kept. Place them again."),
   ocr: msg("Recognized text was not kept. Run OCR again."),
   coveredText: msg("Text under redaction boxes was not kept."),
-  typedText: msg("Bookmark titles or document properties that may repeat redacted text were not kept."),
+  typedText: msg("Bookmark titles, document properties or stamps that may repeat redacted text were not kept."),
 };
 
 /** Whether losing the workspace would lose work: more than one file just opened. */
@@ -173,6 +174,7 @@ function knownSettings(saved: Record<string, unknown>): Partial<Settings> {
     if (CHOICES[key]) return CHOICES[key].includes(v);
     if (key === "maxMb") return v === null || (typeof v === "number" && v > 0);
     if (key === "pageNumbers" || key === "metadataEdits") return v === null || isObject(v);
+    if (key === "stamp") return v === null || savedStamp(v) !== null;
     if (key === "pictures") return isObject(v) && ["a4", "letter", "fit"].includes((v as PictureLayout).page) && typeof (v as PictureLayout).marginMm === "number";
     return typeof v === typeof defaultSettings[key];
   };

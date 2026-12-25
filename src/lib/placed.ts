@@ -39,7 +39,7 @@ export function loadTextFont(): void {
 
 let ruler: HTMLSpanElement | null = null;
 
-function measure(line: string): number {
+export function measure(line: string): number {
   if (!ruler) {
     ruler = document.createElement("span");
     Object.assign(ruler.style, TEXT_STYLE, { position: "absolute", left: "-9999px", top: "0", fontSize: "100px", visibility: "hidden" });
