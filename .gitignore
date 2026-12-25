@@ -1,0 +1,24 @@
+# Node / Vite
+node_modules/
+dist/
+
+# Rust / Tauri
+src-tauri/target/
+src-tauri/gen/
+
+# Downloaded pdfium library (scripts/fetch_pdfium.sh, CI)
+src-tauri/resources/*.dll
+src-tauri/resources/*.dylib
+src-tauri/resources/*.so
+
+# Local scratch: downloads, sample files
+build/
+pdfium-dl/
+pdfium.tgz
+*-portable/
+*-portable.zip
+
+.DS_Store
+
+# TypeScript incremental build info
+*.tsbuildinfo

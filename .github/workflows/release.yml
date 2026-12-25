@@ -1,0 +1,198 @@
+name: Release
+
+# A v* tag builds, checks and publishes a release. The tag must be the app's version.
+# A manual run only builds; its installers are kept as workflow artifacts for a few days.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  draft:
+    name: Draft release
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check that the tag matches the app's version
+        run: |
+          set -euo pipefail
+          version="$(jq -r .version src-tauri/tauri.conf.json)"
+          cargo="$(sed -n 's/^version = "\([^"]*\)".*/\1/p' src-tauri/Cargo.toml | head -n1)"
+          if [ "$TAG" != "v$version" ] || [ "$cargo" != "$version" ]; then
+            echo "::error::The tag is $TAG, but tauri.conf.json has version $version and Cargo.toml $cargo. Make all three the same, commit, and tag that commit."
+            exit 1
+          fi
+
+      # The builds attach their files to this draft, so no workflow artifacts are
+      # stored. It stays a draft until the publish job has all of them.
+      - name: Create the draft release
+        run: |
+          set -euo pipefail
+          state="$(gh release view "$TAG" --json isDraft,assets --jq '"\(.isDraft) \(.assets | length)"' 2>/dev/null || echo none)"
+          case "$state" in
+            none) ;;
+            "true "*) echo "Using the draft that is already there."; exit 0 ;;
+            "false 0") gh release edit "$TAG" --draft=true; exit 0 ;; # made by hand, still without files
+            *) echo "::error::$TAG is already published. Raise the version and use a new tag."; exit 1 ;;
+          esac
+          sed "s/VERSION/${TAG#v}/g" > notes.md <<'EOF'
+          Offline PDF assembler, compressor, redactor and text recognition, with pdfium included.
+
+          | System | File |
+          | --- | --- |
+          | macOS (Apple chip) | `PDF-Smithy_VERSION_aarch64.dmg` |
+          | Windows (64-bit) | `PDF-Smithy_VERSION_x64-setup.exe` |
+          | Linux (64-bit) | `PDF-Smithy_VERSION_amd64.AppImage` |
+
+          The app is not signed with a paid certificate, so macOS and Windows warn at the [first start](https://github.com/JustSomeInu/pdf-smithy#first-start). `SHA256SUMS.txt` has the checksums of the three files.
+          EOF
+          gh release create "$TAG" --verify-tag --draft --title "PDF Smithy $TAG" --notes-file notes.md --generate-notes
+
+  build:
+    name: ${{ matrix.name }}
+    # Manual runs skip the draft job and still go on.
+    needs: draft
+    if: ${{ !cancelled() && (needs.draft.result == 'success' || needs.draft.result == 'skipped') }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS ARM (.dmg)
+            os: macos-latest
+            target: aarch64-apple-darwin
+            pdfium: pdfium-mac-arm64
+            pdfium_lib: lib/libpdfium.dylib
+            bundle: dmg
+          - name: Linux (.AppImage)
+            os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            pdfium: pdfium-linux-x64
+            pdfium_lib: lib/libpdfium.so
+            bundle: appimage
+          - name: Windows (.exe)
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+            pdfium: pdfium-win-x64
+            pdfium_lib: bin/pdfium.dll
+            bundle: nsis
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf fuse
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          key: ${{ matrix.target }}
+
+      - name: Download pdfium (${{ matrix.pdfium }})
+        shell: bash
+        run: |
+          curl -fsSL --retry 3 --retry-delay 2 -o pdfium.tgz \
+            "https://github.com/bblanchon/pdfium-binaries/releases/latest/download/${{ matrix.pdfium }}.tgz"
+          mkdir -p pdfium-dl
+          tar -xzf pdfium.tgz -C pdfium-dl
+          cp "pdfium-dl/${{ matrix.pdfium_lib }}" src-tauri/resources/
+          echo "pdfium $(grep BUILD= pdfium-dl/VERSION)"
+          ls -l src-tauri/resources
+
+      - run: npm ci
+
+      - name: Build the installer
+        uses: tauri-apps/tauri-action@v0
+        with:
+          args: --target ${{ matrix.target }} --bundles ${{ matrix.bundle }}
+
+      # Tauri writes "PDF Smithy_1.0.0_..."; the release files have no spaces.
+      - name: Give the installer its release name
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          found=(src-tauri/target/${{ matrix.target }}/release/bundle/{dmg/*.dmg,nsis/*.exe,appimage/*.AppImage})
+          [ "${#found[@]}" -eq 1 ] || { echo "::error::expected one installer, found ${#found[@]}: ${found[*]-}"; exit 1; }
+          file="$(basename "${found[0]}" | tr ' ' '-')"
+          case "$file" in
+            PDF-Smithy_*_aarch64.dmg | PDF-Smithy_*_x64-setup.exe | PDF-Smithy_*_amd64.AppImage) ;;
+            *) echo "::error::unexpected file name $file"; exit 1 ;;
+          esac
+          mkdir -p release
+          cp "${found[0]}" "release/$file"
+
+      - name: Attach the installer to the draft release
+        if: github.event_name == 'push'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: gh release upload "$TAG" release/* --clobber
+
+      # Manual runs only: artifacts count against the account's storage quota.
+      - name: Keep the installer of a manual run
+        if: github.event_name != 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: pdf-anvil-${{ matrix.target }}
+          path: release/*
+          if-no-files-found: error
+          retention-days: 3
+
+  # Runs only when every build succeeded. Otherwise the release stays a draft.
+  publish:
+    name: Publish release
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      # Smithy Hub finds the files by the ends of their names.
+      - name: Check the files and add SHA256SUMS.txt
+        run: |
+          set -euo pipefail
+          gh release download "$TAG" --dir release
+          cd release
+          rm -f SHA256SUMS.txt
+          name="PDF-Smithy_${TAG#v}"
+          files=("${name}_aarch64.dmg" "${name}_amd64.AppImage" "${name}_x64-setup.exe")
+          if ! diff <(printf '%s\n' "${files[@]}" | sort) <(printf '%s\n' * | sort); then
+            echo "::error::The draft must have exactly these files: ${files[*]}"
+            exit 1
+          fi
+          sha256sum "${files[@]}" > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          gh release upload "$TAG" SHA256SUMS.txt --clobber
+
+      - name: Publish
+        run: gh release edit "$TAG" --draft=false --latest
