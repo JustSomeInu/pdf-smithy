@@ -43,12 +43,12 @@ export const sourceColor = (i: number) => SOURCE_COLORS[i % SOURCE_COLORS.length
 export const basename = (p: string) => p.split(/[\\/]/).pop() ?? p;
 
 const PICTURES = ["jpg", "jpeg", "png"];
-/** Word and presentation files, as in `office.rs`. */
-const OFFICE = ["doc", "docx", "odt", "rtf", "ppt", "pptx", "odp"];
+/** Word, Excel and PowerPoint files, as in `office.rs`. */
+const OFFICE = ["doc", "docx", "odt", "rtf", "xls", "xlsx", "ods", "ppt", "pptx", "odp"];
 const extension = (p: string) => basename(p).split(".").pop()?.toLowerCase() ?? "";
 
 export const isOffice = (p: string) => OFFICE.includes(extension(p));
-/** Files that become pages: PDFs, photos and scans, Word and presentation files. */
+/** Files that become pages: PDFs, photos and scans, Word, Excel and PowerPoint files. */
 export const isOpenable = (p: string) => extension(p) === "pdf" || PICTURES.includes(extension(p)) || isOffice(p);
 /** The same with capital letters, for file dialogs that care. */
 export const OPENABLE = ["pdf", ...PICTURES, ...OFFICE].flatMap((e) => [e, e.toUpperCase()]);

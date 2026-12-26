@@ -11,7 +11,7 @@ use tauri_plugin_window_state::StateFlags;
 use crate::error::{ApiError, ApiResult};
 
 /// Files "Open with", the command line and the Dock accept; the same as a drop does.
-pub const OPENS: &[&str] = &["pdf", "jpg", "jpeg", "png", "doc", "docx", "odt", "rtf", "ppt", "pptx", "odp"];
+pub const OPENS: &[&str] = &["pdf", "jpg", "jpeg", "png", "doc", "docx", "odt", "rtf", "xls", "xlsx", "ods", "ppt", "pptx", "odp"];
 
 /// What is remembered about the window. Whether it was visible is left out on purpose.
 pub fn remembered() -> StateFlags {

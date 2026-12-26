@@ -160,7 +160,7 @@ fn open_one(path: &Path, password: Option<&str>, color: usize) -> ApiResult<Sour
     Ok(source(path, bytes, size, doc, password, color, None))
 }
 
-/// Opens a PDF, a photo or scan as a page, or the PDF made of a Word or presentation file.
+/// Opens a PDF, a photo or scan as a page, or the PDF made of a Word, Excel or PowerPoint file.
 fn open_file(path: &Path, password: Option<&str>, color: usize, layout: PictureLayout) -> ApiResult<Source> {
     let named = path.extension().is_some_and(|e| picture::EXTENSIONS.iter().any(|x| e.eq_ignore_ascii_case(x)));
     if office::is_office(path) {

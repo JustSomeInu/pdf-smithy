@@ -74,7 +74,7 @@ pub struct FileRef {
     /// Size in points of an empty page, which has no file.
     #[serde(default)]
     pub blank: Option<[f32; 2]>,
-    /// Of Word and presentation files: `office::fingerprint` of the PDF made of them.
+    /// Of Word, Excel and PowerPoint files: `office::fingerprint` of the PDF made of them.
     #[serde(default)]
     pub pages: Option<String>,
     /// Form fields the user has filled in.
@@ -133,7 +133,7 @@ pub enum Reason {
     Changed,
     Locked,
     Unreadable,
-    /// A Word or presentation file that no longer gives the same pages.
+    /// A Word, Excel or PowerPoint file that no longer gives the same pages.
     Relaid,
     /// There is no office program for it.
     NoOffice,

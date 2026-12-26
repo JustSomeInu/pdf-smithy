@@ -13,7 +13,7 @@ export function EmptyState({ children }: { children?: ReactNode }) {
         <span className="text-accent font-mono text-3xl leading-none">▮</span>
         <div className="label !text-text">{t("Nothing open yet")}</div>
         <p className="text-muted text-[12px] max-w-[340px]">
-          {t("Drop PDFs, photos, Word or presentation files anywhere in this window to merge, sort, shrink or redact them. Everything stays on this computer.")}
+          {t("Drop PDFs, photos, Word, Excel or PowerPoint files anywhere in this window to merge, sort, shrink or redact them. Everything stays on this computer.")}
         </p>
         <Button variant="primary" onClick={async () => openPaths(await pickFiles())}>
           <FilePlus2 size={14} strokeWidth={1.5} /> {t("Add files")}

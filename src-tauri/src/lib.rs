@@ -1,8 +1,8 @@
 //! PDF Smithy: Tauri v2 backend.
 //!
 //! An offline PDF assembler, compressor, redactor and OCR utility. All PDF work runs
-//! in-process (pdfium for rendering, lopdf for structure, ocrs for OCR). Only Word and
-//! presentation files go through an office program of the computer (`office.rs`).
+//! in-process (pdfium for rendering, lopdf for structure, ocrs for OCR). Only Word, Excel
+//! and PowerPoint files go through an office program of the computer (`office.rs`).
 
 mod commands;
 mod desktop;

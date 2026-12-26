@@ -1,5 +1,5 @@
-//! Word and presentation files become PDFs through an office program that is already on the
-//! computer: Word and PowerPoint on Windows, Pages and Keynote on macOS, LibreOffice
+//! Word, Excel and PowerPoint files become PDFs through an office program that is already on the
+//! computer: Microsoft Office on Windows, Pages, Numbers and Keynote on macOS, LibreOffice
 //! everywhere. Only such a program lays them out as their author saw them. Nothing is uploaded.
 //!
 //! The program gets a copy of the file in a folder of its own, which is deleted afterwards.
@@ -16,29 +16,40 @@ use sha2::{Digest, Sha256};
 use crate::error::{ApiError, ApiResult};
 use crate::suite;
 
-pub const EXTENSIONS: &[&str] = &["doc", "docx", "odt", "rtf", "ppt", "pptx", "odp"];
+pub const EXTENSIONS: &[&str] = &["doc", "docx", "odt", "rtf", "xls", "xlsx", "ods", "ppt", "pptx", "odp"];
 #[cfg(any(windows, target_os = "macos", test))]
 const SLIDES: &[&str] = &["ppt", "pptx", "odp"];
+#[cfg(any(windows, target_os = "macos", test))]
+const TABLES: &[&str] = &["xls", "xlsx", "ods"];
+/// Better left to LibreOffice.
+#[cfg(any(windows, target_os = "macos"))]
+const OPEN_FORMATS: &[&str] = &["odt", "ods", "odp"];
 const PATIENCE: Duration = Duration::from_secs(180);
 const LIBREOFFICE: &str = "https://www.libreoffice.org/download/";
 
 /// Settings of the LibreOffice that runs here: no macros, and nothing a document links to is
-/// fetched from the internet.
+/// fetched from the internet. `DisableActiveContent` must stay off: it leaves out charts.
 const PROFILE: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <oor:items xmlns:oor="http://openoffice.org/2001/registry" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
 <item oor:path="/org.openoffice.Office.Common/Security/Scripting"><prop oor:name="MacroSecurityLevel" oor:op="fuse"><value>3</value></prop></item>
 <item oor:path="/org.openoffice.Office.Common/Security/Scripting"><prop oor:name="DisableMacrosExecution" oor:op="fuse"><value>true</value></prop></item>
 <item oor:path="/org.openoffice.Office.Common/Security/Scripting"><prop oor:name="BlockUntrustedRefererLinks" oor:op="fuse"><value>true</value></prop></item>
-<item oor:path="/org.openoffice.Office.Common/Security/Scripting"><prop oor:name="DisableActiveContent" oor:op="fuse"><value>true</value></prop></item>
 </oor:items>"#;
 
-/// Word and PowerPoint: no windows, no macros, no questions. The wrong password makes a locked
+/// Word, Excel and PowerPoint: no windows, no macros, no questions. The wrong password makes a locked
 /// file fail instead of asking for one. PowerPoint may be in use, so it only ends when empty.
 #[cfg(any(windows, test))]
 const MICROSOFT: &str = r"
 $ErrorActionPreference = 'Stop'
 $in = $env:SMITHY_IN; $out = $env:SMITHY_OUT
-if ($env:SMITHY_SLIDES) {
+if ($env:SMITHY_KIND -eq 'tables') {
+  try { $app = New-Object -ComObject Excel.Application } catch { exit 3 }
+  try {
+    $app.Visible = $false; $app.DisplayAlerts = $false; $app.AutomationSecurity = 3
+    $doc = $app.Workbooks.Open($in, 0, $true, 5, 'none')
+    try { $doc.ExportAsFixedFormat(0, $out) } finally { $doc.Close($false) }
+  } finally { $app.Quit() }
+} elseif ($env:SMITHY_KIND -eq 'slides') {
   try { $app = New-Object -ComObject PowerPoint.Application } catch { exit 3 }
   try {
     $app.AutomationSecurity = 3
@@ -55,7 +66,7 @@ if ($env:SMITHY_SLIDES) {
 }
 ";
 
-/// Pages and Keynote. They stay open if they were.
+/// Pages, Numbers and Keynote. They stay open if they were.
 #[cfg(any(target_os = "macos", test))]
 fn apple_script(app: &str) -> String {
     format!(
@@ -111,13 +122,13 @@ enum Trouble {
 fn programs(path: &Path) -> Vec<Program> {
     let mut all = Vec::new();
     #[cfg(windows)]
-    if !has_extension(path, &["odt", "odp"]) {
+    if !has_extension(path, OPEN_FORMATS) {
         all.push(Program::Microsoft);
     }
     all.extend(libreoffice());
     #[cfg(target_os = "macos")]
-    if !has_extension(path, &["odt", "odp"]) {
-        let name = if has_extension(path, SLIDES) { "Keynote" } else { "Pages" };
+    if !has_extension(path, OPEN_FORMATS) {
+        let name = if has_extension(path, SLIDES) { "Keynote" } else if has_extension(path, TABLES) { "Numbers" } else { "Pages" };
         let places = ["", " Creator Studio"].map(|kind| PathBuf::from(format!("/Applications/{name}{kind}.app")));
         all.extend(places.into_iter().find(|p| p.exists()).map(Program::Apple));
     }
@@ -184,9 +195,9 @@ impl Drop for Workshop {
     }
 }
 
-/// The PDF of a Word or presentation file.
+/// The PDF of a Word, Excel or PowerPoint file.
 pub fn to_pdf(path: &Path) -> ApiResult<Vec<u8>> {
-    // One at a time: these programs are large, and Word and Keynote exist only once.
+    // One at a time: these programs are large, and most exist only once.
     static TURN: Mutex<()> = Mutex::new(());
     let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let extension = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
@@ -200,8 +211,8 @@ pub fn to_pdf(path: &Path) -> ApiResult<Vec<u8>> {
         }
     }
     Err(match worst {
-        Trouble::NotThere => ApiError::with_code("Word and presentation files need an office program on this computer", "office_missing"),
-        Trouble::Forbidden => ApiError::new("macOS does not let PDF Smithy use Pages or Keynote. Allow it in System Settings › Privacy & Security › Automation"),
+        Trouble::NotThere => ApiError::with_code("Word, Excel and PowerPoint files need an office program on this computer", "office_missing"),
+        Trouble::Forbidden => ApiError::new("macOS does not let PDF Smithy use Pages, Numbers or Keynote. Allow it in System Settings › Privacy & Security › Automation"),
         Trouble::Failed => ApiError::new("This file could not be turned into a PDF. It may be damaged or protected with a password"),
     })
 }
@@ -248,11 +259,7 @@ fn command(program: &Program, shop: &Path, source: &Path, target: &Path) -> std:
         Program::Microsoft => {
             let mut cmd = Command::new("powershell.exe");
             cmd.args(["-NoProfile", "-NonInteractive", "-Command", MICROSOFT]).env("SMITHY_IN", source).env("SMITHY_OUT", target);
-            if has_extension(source, SLIDES) {
-                cmd.env("SMITHY_SLIDES", "1");
-            } else {
-                cmd.env_remove("SMITHY_SLIDES");
-            }
+            cmd.env("SMITHY_KIND", if has_extension(source, SLIDES) { "slides" } else if has_extension(source, TABLES) { "tables" } else { "text" });
             cmd
         }
         #[cfg(target_os = "macos")]
@@ -335,17 +342,17 @@ mod tests {
 
     #[test]
     fn office_files_are_known_by_name() {
-        assert!(["a.docx", "B.DOC", "c.pptx", "d.odp", "e.rtf"].iter().all(|n| is_office(Path::new(n))));
-        assert!(["a.pdf", "b.xlsx", "docx", "c.png"].iter().all(|n| !is_office(Path::new(n))));
+        assert!(["a.docx", "B.DOC", "c.pptx", "d.odp", "e.rtf", "f.xlsx"].iter().all(|n| is_office(Path::new(n))));
+        assert!(["a.pdf", "b.csv", "docx", "c.png"].iter().all(|n| !is_office(Path::new(n))));
         assert!(EXTENSIONS.iter().all(|e| crate::desktop::OPENS.contains(e)), "the Hub and \"open with\" offer them");
-        assert!(SLIDES.iter().all(|e| EXTENSIONS.contains(e)));
+        assert!(SLIDES.iter().chain(TABLES).all(|e| EXTENSIONS.contains(e)));
     }
 
     #[test]
     fn scripts_name_what_they_get() {
         let script = apple_script("/Applications/Pages.app");
         assert!(script.contains(r#"tell application "/Applications/Pages.app""#) && !script.contains("{app}"));
-        assert!(["SMITHY_IN", "SMITHY_OUT", "SMITHY_SLIDES"].iter().all(|v| MICROSOFT.contains(v)));
+        assert!(["SMITHY_IN", "SMITHY_OUT", "SMITHY_KIND"].iter().all(|v| MICROSOFT.contains(v)));
         assert!(!MICROSOFT.contains('"'), "it is one argument of a command line");
     }
 
@@ -393,8 +400,13 @@ mod tests {
         assert_eq!(fingerprint(&one), fingerprint(&two), "the same file gives the same pages");
         assert!(one.extract_text(&[1]).unwrap().contains("First page with ä"));
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1, "nothing next to the original");
+        std::fs::remove_file(&file).unwrap();
+        let table = dir.path().join("Table.xls");
+        let xml = r#"<?xml version="1.0"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="A"><Table><Row><Cell><Data ss:Type="Number">20</Data></Cell><Cell ss:Formula="=RC[-1]*2+1"><Data ss:Type="Number">41</Data></Cell></Row></Table></Worksheet></Workbook>"#;
+        std::fs::write(&table, xml).unwrap();
+        assert!(Document::load_mem(&to_pdf(&table).unwrap()).unwrap().extract_text(&[1]).unwrap().contains("41"));
         let broken = dir.path().join("broken.docx");
         std::fs::write(&broken, b"PK\x03\x04 not a document").unwrap();
-        println!("broken: {:?}", to_pdf(&broken).map(|b| b.len()));
+        assert!(to_pdf(&broken).unwrap_err().message.contains("damaged"));
     }
 }
