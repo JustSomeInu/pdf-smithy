@@ -4,9 +4,9 @@ import { language, msg, t } from "./i18n";
 
 const MESSAGES = [
   msg("Unknown document {id}"),
-  msg("Word and presentation files need an office program on this computer"),
+  msg("Word, Excel and PowerPoint files need an office program on this computer"),
   msg("This file could not be turned into a PDF. It may be damaged or protected with a password"),
-  msg("macOS does not let PDF Smithy use Pages or Keynote. Allow it in System Settings › Privacy & Security › Automation"),
+  msg("macOS does not let PDF Smithy use Pages, Numbers or Keynote. Allow it in System Settings › Privacy & Security › Automation"),
   msg("This PDF is password protected"),
   msg("This PDF is password protected. Open it under Advanced › Password protection"),
   msg("Not a readable PDF: {problem}"),

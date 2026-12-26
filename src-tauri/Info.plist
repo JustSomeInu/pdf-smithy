@@ -8,8 +8,8 @@
 		<string>en</string>
 		<string>de</string>
 	</array>
-	<!-- macOS asks once before the app may use Pages or Keynote (office.rs). -->
+	<!-- macOS asks once before the app may use Pages, Numbers or Keynote (office.rs). -->
 	<key>NSAppleEventsUsageDescription</key>
-	<string>Pages and Keynote turn Word and presentation files into PDFs. / Pages und Keynote wandeln Word-Dateien und Präsentationen in PDFs um.</string>
+	<string>Pages, Numbers and Keynote turn Word, Excel and PowerPoint files into PDFs. / Pages, Numbers und Keynote wandeln Word-, Excel- und PowerPoint-Dateien in PDFs um.</string>
 </dict>
 </plist>

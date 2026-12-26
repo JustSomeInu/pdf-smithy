@@ -95,7 +95,7 @@ export default function App() {
     [toast],
   );
 
-  /** No office program was found for Word and presentation files. */
+  /** No office program was found for Word, Excel and PowerPoint files. */
   const [noOffice, setNoOffice] = useState(false);
 
   const unfinished = useUnfinished(state, stateRef, dispatch, toast, fail);
@@ -104,7 +104,7 @@ export default function App() {
     async (paths: string[], password?: string) => {
       const files = paths.filter(isOpenable);
       if (!files.length) {
-        if (paths.length) toast("error", t("Only PDFs, photos (JPEG, PNG), Word and presentation files can be added"));
+        if (paths.length) toast("error", t("Only PDFs, photos (JPEG, PNG), Word, Excel and PowerPoint files can be added"));
         return;
       }
       // An office program needs some seconds, so this stays until it is done.
@@ -253,7 +253,7 @@ export default function App() {
       <ProblemFiles work={unfinished} />
       {noOffice && (
         <Question
-          text={t("Word and presentation files are turned into PDFs by an office program on this computer, but none was found. LibreOffice is free. On Windows, Word and PowerPoint work too, on a Mac also Pages and Keynote. Install one, then add the files again.")}
+          text={t("Word, Excel and PowerPoint files are turned into PDFs by an office program on this computer, but none was found. LibreOffice is free. On Windows, Microsoft Office works too, on a Mac also Pages, Numbers and Keynote. Install one, then add the files again.")}
           yes={t("Get LibreOffice")}
           no={t("Close")}
           onAnswer={(yes) => {

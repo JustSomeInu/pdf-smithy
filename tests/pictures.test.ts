@@ -6,8 +6,8 @@ import { movablePictures, reducer } from "../src/lib/store";
 
 const photo = (id: string) => source(id, 1, { picture: true, name: `${id}.jpg` });
 
-test("PDFs, photos, Word and presentation files can be added, other files cannot", () => {
-  assert.deepEqual(["a.pdf", "B.JPG", "c.jpeg", "d.PNG", "e.docx", "F.PPTX", "g.xlsx", "pdf"].filter(isOpenable), ["a.pdf", "B.JPG", "c.jpeg", "d.PNG", "e.docx", "F.PPTX", "pdf"]);
+test("PDFs, photos, Word, Excel and PowerPoint files can be added, other files cannot", () => {
+  assert.deepEqual(["a.pdf", "B.JPG", "c.jpeg", "d.PNG", "e.docx", "F.PPTX", "g.xlsx", "h.zip", "pdf"].filter(isOpenable), ["a.pdf", "B.JPG", "c.jpeg", "d.PNG", "e.docx", "F.PPTX", "g.xlsx", "pdf"]);
 });
 
 test("photos get no heading among the bookmarks", () => {
