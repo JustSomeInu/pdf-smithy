@@ -2,6 +2,8 @@
 
 **Put PDFs together, shrink them and black things out, without uploading anything.** For macOS, Windows and Linux, in English and German.
 
+English · [Deutsch](README.de.md)
+
 ![PDF Smithy](assets/screenshot.webp)
 
 ## What it does
@@ -65,6 +67,56 @@ pictures under the boxes are removed from the file, not just covered.
 **Many files:** on the start page, or with the button next to Compare in **Advanced**, the same steps (compression,
 stamp, page numbers, removing details) run on several PDFs. Each is saved as a new file in a folder of your choice.
 
+## Settings explained
+
+**Simple** has the pages and the controls at the bottom. **Advanced** shows one page large, with tools and panels
+beside it. Both work on the same pages.
+
+### Simple
+
+| Setting | What it means |
+| --- | --- |
+| Quick preset | Sets several things at once, for example **For e-mail (under 5 MB)** or **Archive without quality loss**. |
+| Result | **Merge** makes one PDF, **Split** one file per page or per number of pages, **Extract** saves only the selected pages. |
+| Compression | **Off** leaves pictures alone. **Balanced** (at first) suits most files, **Small** is for mail. Text always stays sharp. |
+| Any size / Under … MB | Makes pictures coarser, step by step, until each file is small enough. The app says so if it cannot be done. |
+| Remove document details | Removes title, author, dates and program from the file. On at first. |
+| Make scans searchable | Reads the text in scanned pages, so it can be searched and copied. |
+| Language (of the scans) | **English**, or **Deutsch + Latin** for German, French, Spanish, Polish and other languages with Latin letters. |
+
+### Advanced: tools on the page
+
+| Tool | What it does |
+| --- | --- |
+| Pan / Inspect | Moves around the page. |
+| Redact Area | Draw boxes over what nobody should see. **Black box** leaves no trace. **Pixelate** and **Blur** also remove the content, but show a coarse picture of it. |
+| Highlight | A marker stroke in yellow, green, pink or blue. |
+| Fill & Sign | Fills in form fields and places text, the date, check marks or a picture of your signature. It is not a digital signature with a certificate. |
+| Crop margins | Cuts the edges, on one page or all. |
+
+### Advanced: panels
+
+| Panel | What it does |
+| --- | --- |
+| Find & redact | Finds a word, e-mail addresses, IBANs or card numbers on all pages and marks them for redaction. **Whole word** and **Match case** narrow the search. |
+| Bookmarks | Add, rename, sort, nest or delete them. |
+| Form fields in the export | **Keep fillable** leaves a form as it is, **Make fixed** turns it into normal page content. |
+| Page numbers | Position, first number, **Show total** (3 / 12) and **Skip first page**. Off at first. |
+| Stamp | A word or a logo on all or some pages, with position, size, opacity and colour. |
+| Photos and scans | Page size (**A4**, **Letter** or **Like the photo**) and margin for photos added as pages. |
+| Pages as pictures | Saves finished pages as PNG (exact) or JPEG (smaller). A higher resolution (DPI) is sharper and larger. |
+| Compression & optimization | **Highest resolution** and **JPEG quality** set exactly how pictures shrink. Pictures can become grey, and comments and form fields can be removed. **Clean up unused parts** drops leftovers in the file. |
+| Offline OCR | Text recognition for this page or all scans. **Show text side-by-side** lets you check the result. |
+| Metadata inspector | Shows and changes title, author and other details of the file. |
+| Password protection | A **user password** is needed to open the file. An **owner password** goes with the permissions for printing and copying. Locked PDFs are opened here too. |
+| When finished | Play a sound, open the folder, or put the computer to sleep. All off at first. |
+| Project | Saves your work to continue later. It notes files and changes, not the files themselves. **Remember unfinished work** offers it again after a crash and is on at first. |
+| Updates | **Tell me about new versions** is off at first. |
+
+### Compare
+
+**Compare** puts two PDFs side by side and marks what differs. It changes neither of them.
+
 ## Privacy
 
 Files never leave the computer. The only download is the model for text recognition, once per language, when it is first used. If **Tell me about new versions** is turned on (it is off at first), the app asks GitHub once per start whether there is one.
@@ -107,7 +159,7 @@ npm run build
 Set the version in `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, commit, and push the tag `v<version>`.
 `.github/workflows/release.yml` stops if the two do not match. It builds the three files into a draft,
 adds `SHA256SUMS.txt` and publishes the release once every build has succeeded. Started by hand,
-the workflow only builds and keeps the files for a few days, without a release.
+the workflow only builds and tests; it keeps nothing.
 
 The workflow downloads the latest pdfium for each system into `src-tauri/resources/`.
 
