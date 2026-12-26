@@ -1,0 +1,21 @@
+name: Office check
+on:
+  push:
+    branches: [office-check]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: choco install libreoffice-fresh -y --no-progress
+      - run: mkdir dist
+      - shell: bash
+        run: |
+          curl -fsSL -o p.tgz https://github.com/bblanchon/pdfium-binaries/releases/latest/download/pdfium-win-x64.tgz
+          mkdir p && tar -xzf p.tgz -C p && cp p/bin/pdfium.dll src-tauri/resources/
+      - run: cargo test --locked office -- --include-ignored --nocapture
+        working-directory: src-tauri
