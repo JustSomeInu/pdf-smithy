@@ -35,6 +35,8 @@ const REASONS: Record<FileProblem["reason"], string> = {
   changed: msg("changed since then"),
   locked: msg("needs its password"),
   unreadable: msg("cannot be read"),
+  relaid: msg("would now have different pages"),
+  noOffice: msg("needs an office program"),
 };
 
 export function ProblemFiles({ work }: { work: Unfinished }) {

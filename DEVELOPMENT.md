@@ -17,7 +17,7 @@ PDF Smithy is a fast, 100% offline PDF assembler, compressor, redactor, and OCR 
   - `lucide-react`: Crisp 1.5px stroke monochrome icons.
 
 ## Architecture & PDF Pipeline Constraints
-1. **100% Offline & Zero External CLI Tools:** Never shell out to `ghostscript`, `qpdf`, `pdftk`, or `tesseract`. All PDF parsing, compression, redaction, and OCR must execute natively in Rust.
+1. **100% Offline & Zero External CLI Tools:** Never shell out to `ghostscript`, `qpdf`, `pdftk`, or `tesseract`. All PDF parsing, compression, redaction, and OCR must execute natively in Rust. The one exception is making a PDF of Word and presentation files (`office.rs`): only an office program lays them out faithfully, and bundling one would add several hundred MB.
 2. **Vector-Safe Smart Compression:** When compressing a PDF, traverse `lopdf` image `XObject` streams (`Subtype /Image`), decode oversized raster images exceeding the target DPI, downsample/re-encode them (`JPEG` for photos, `Flate` for 1-bit/indexed graphics), and replace the stream in-place—preserving selectable vector text and bookmarks untouched.
 3. **True Destructive Redaction:** Redaction boxes must never be simple visual black rectangles drawn on top of text. When redacting a region on a page, strip intersecting text operators (`Tj`, `TJ`, `'`, `"`) and vector/image objects within the bounding box (or selectively burn the redacted page region) before drawing the opaque `#000000` redaction mask so sensitive text cannot be copied or extracted from the underlying PDF stream. Before anything is written, the result is read back through `pdfium`; if a character still lies under a box, the export fails and no file is written.
 4. **Non-Blocking Rendering & Progress:** Generate page thumbnails asynchronously in a `rayon` worker pool and stream them to the frontend incrementally (`pdf://thumb-ready`) so large PDFs open instantaneously. Support cancellation via an `AtomicBool` abort flag.
@@ -44,7 +44,7 @@ PDF Smithy is a fast, 100% offline PDF assembler, compressor, redactor, and OCR 
 The top toolbar contains a persistent segmented toggle switching between **`SIMPLE`** and **`ADVANCED`** views over the active workspace pages.
 
 ### Top Toolbar (Always Visible)
-- `Add files` button (PDFs, JPEG, PNG; multi-file merge and full-window drag-and-drop), `Clear` button, `Undo` / `Redo` buttons (`Ctrl/Cmd+Z`, `Ctrl/Cmd+Shift+Z`) for every edit of the page list and the bookmarks.
+- `Add files` button (PDFs, JPEG, PNG, Word and presentation files; multi-file merge and full-window drag-and-drop), `Clear` button, `Undo` / `Redo` buttons (`Ctrl/Cmd+Z`, `Ctrl/Cmd+Shift+Z`) for every edit of the page list and the bookmarks.
 - `Compare` button (icon only in narrow windows).
 - Quick Preset dropdown (`For e-mail (under 5 MB)`, `Merge and remove document details`, `Make scans searchable (OCR)`, `One file per page`, `Archive without quality loss`).
 - Document Summary Pill (`Total Pages`, `Input Size`, `Scanned Warnings`, in Advanced also `Metadata`).
@@ -88,6 +88,7 @@ The top toolbar contains a persistent segmented toggle switching between **`SIMP
   - Optional AES-256 User/Owner password protection and permission flags (print/copy restrictions) or password decryption for unlocked files.
 
 - **Photos and scans (`picture.rs`):** JPEG and PNG become a page (A4 with 10 mm margin by default; Letter or the photo's own size). JPEG data is kept as it is, turned by its EXIF orientation; EXIF, XMP and trailers are dropped. Changing the page size moves only photos with nothing on them yet.
+- **Word and presentation files (`office.rs`):** an installed program makes the PDF: Word / PowerPoint (Windows, through PowerShell), LibreOffice (everywhere), Pages / Keynote (macOS, AppleScript). The next one is tried when one fails. It gets a copy in a folder of its own that is deleted afterwards; the original is never touched. LibreOffice runs with its own profile: no macros, no fetching of linked files from the internet. One file at a time, three minutes at most. Projects keep a fingerprint of the pages: if the file is laid out differently now, it is reported and not used, because redaction boxes would cover something else.
 - **Blank pages:** `add_blank_page` makes a source of one empty page without a file (`blank`, empty path). Everything else treats it like any page; projects keep only its size. The new page is as big as the page before it as shown, with its turn and crop.
 - **Pages as pictures:** PNG or JPEG of the finished pages, through the same pipeline as the export, so redactions and crops hold.
 - **When finished:** sound, open folder, sleep; all off by default. `onFinish` / `maySleep` in `lib/finish.ts` decide: never sleep after a failure, a cancel, or with new work. Never call sleep in tests.

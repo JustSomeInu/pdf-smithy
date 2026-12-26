@@ -343,7 +343,7 @@ export interface FileProblem {
   file: number;
   name: string;
   path: string;
-  reason: "missing" | "changed" | "locked" | "unreadable";
+  reason: "missing" | "changed" | "locked" | "unreadable" | "relaid" | "noOffice";
 }
 
 export interface OpenedProject {
@@ -376,6 +376,7 @@ const thumbWidth = () => Math.round(200 * (window.devicePixelRatio || 1));
 export const api = {
   newerVersion: () => invoke<string | null>("newer_version"),
   openDownloadPage: () => invoke<void>("open_download_page"),
+  openOfficePage: () => invoke<void>("open_office_page"),
   engineStatus: () => invoke<EngineStatus>("engine_status"),
   openFiles: (paths: string[], layout: PictureLayout, password?: string) => invoke<OpenResult>("open_files", { paths, password: password ?? null, layout, thumbWidth: thumbWidth() }),
   relayoutPictures: (sourceIds: string[], layout: PictureLayout) => invoke<SourceInfo[]>("relayout_pictures", { sourceIds, layout, thumbWidth: thumbWidth() }),

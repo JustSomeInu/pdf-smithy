@@ -7,6 +7,7 @@
 ## What it does
 
 - Merges, sorts, turns, splits and shrinks PDFs. Photos and scans (JPEG, PNG) become pages too.
+- Turns Word and presentation files into PDFs, with an office program that is on the computer (see below).
 - Redacts for real: what is under a box is removed from the file, and the result is checked.
 - Fits files under a size, such as 10 MB for a mail.
 - Brings back unfinished work after the app was closed or crashed.
@@ -16,7 +17,7 @@
 
 ## Download
 
-Take the file for your system from the [latest release](https://github.com/JustSomeInu/pdf-smithy/releases/latest). Everything the app needs is included.
+Take the file for your system from the [latest release](https://github.com/JustSomeInu/pdf-smithy/releases/latest). Everything the app needs is included, except for Word and presentation files (see below).
 
 | System | File |
 | --- | --- |
@@ -51,6 +52,10 @@ Applications, or swap the `.AppImage`. Settings are kept.
 3. At the bottom, choose the result: one PDF, one file per page, or only the selected pages.
 4. Choose how much to compress, or a size the file has to stay under, for example for a mail.
 5. Click the path under **Save as** to choose where it goes, then press **Export PDF**.
+
+**Word and presentation files** (`.docx`, `.doc`, `.odt`, `.rtf`, `.pptx`, `.ppt`, `.odp`) are added the same way. An office program on
+the computer turns them into PDFs, so that they look as they should: [LibreOffice](https://www.libreoffice.org/download/) (free), on Windows also Word and
+PowerPoint, on a Mac also Pages and Keynote. The original file stays as it is. If fonts of the document are missing on the computer, lines can break differently.
 
 **Redacting:** switch to **Advanced**, draw boxes over what nobody should see, and export. The text and
 pictures under the boxes are removed from the file, not just covered.
@@ -92,6 +97,7 @@ OCR models download once into the user cache directory on first use, per languag
 ```bash
 cargo test --manifest-path src-tauri/Cargo.toml
 cargo test --release --manifest-path src-tauri/Cargo.toml -- --ignored ocr_reads   # OCR end to end (downloads models)
+cargo test --manifest-path src-tauri/Cargo.toml -- --ignored office   # Word files (needs LibreOffice)
 npm test                       # frontend logic and translations
 npm run build
 ```
@@ -117,6 +123,7 @@ then in standard system library paths (`PDFIUM_DYNAMIC_LIB_PATH` overrides all o
   `forms.rs` (form fields: list, fill in, rebuild, flatten), `outline.rs` (bookmarks: read, prune, write),
   `covered.rs` (text under redaction boxes, held against bookmark titles),
   `textfont.rs` (embedded Inter from `src-tauri/fonts/`), `std_widths.rs` (standard font metrics), `ocr.rs` (ocrs detection, ocrs / PP-OCRv5 Latin recognition, `3 Tr` text layer)
+- `src-tauri/src/office.rs` — Word and presentation files through an office program
 - `src-tauri/src/pdf/picture.rs` — photos as pages, pages as pictures
 - `src-tauri/src/desktop.rs` (window, files opened from the file manager), `project.rs` (unfinished work, project files), `report.rs` (error report), `suite.rs` (parts shared with the sister apps)
 - `src-tauri/src/commands.rs` — Tauri IPC commands and the export pipeline

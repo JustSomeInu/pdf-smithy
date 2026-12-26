@@ -2,14 +2,15 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "r
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { api, errorMessage, events, type EngineStatus } from "./lib/api";
 import { WorkspaceContext, type Toast, type Workspace } from "./lib/context";
-import { basename, isOpenable } from "./lib/format";
+import { basename, isOffice, isOpenable } from "./lib/format";
 import { maySleep, onFinish, playDone, savedWhenDone, type Outcome } from "./lib/finish";
-import { applyLanguage, msg, saveLanguage, savedLanguage, t, type Language } from "./lib/i18n";
+import { applyLanguage, msg, saveLanguage, savedLanguage, t, tn, type Language } from "./lib/i18n";
 import { tm } from "./lib/messages";
 import { initialState, reducer, reportContext, thumbKey } from "./lib/store";
 import { useUnfinished } from "./lib/unfinished";
 import { CompareView } from "./components/CompareView";
 import { ManyFiles } from "./components/ManyFiles";
+import { Question } from "./components/Question";
 import { Toolbar } from "./components/Toolbar";
 import { ActionFooter } from "./components/ActionFooter";
 import { DropOverlay } from "./components/DropOverlay";
@@ -94,15 +95,22 @@ export default function App() {
     [toast],
   );
 
+  /** No office program was found for Word and presentation files. */
+  const [noOffice, setNoOffice] = useState(false);
+
   const unfinished = useUnfinished(state, stateRef, dispatch, toast, fail);
 
   const openPaths = useCallback(
     async (paths: string[], password?: string) => {
       const files = paths.filter(isOpenable);
       if (!files.length) {
-        if (paths.length) toast("error", t("Only PDFs and photos (JPEG, PNG) can be added"));
+        if (paths.length) toast("error", t("Only PDFs, photos (JPEG, PNG), Word and presentation files can be added"));
         return;
       }
+      // An office program needs some seconds, so this stays until it is done.
+      const documents = files.filter(isOffice).length;
+      const waiting = documents ? ++toastId.current : 0;
+      if (waiting) setToasts((all) => [...all.slice(-3), { id: waiting, kind: "info", message: tn(documents, "Turning 1 document into a PDF…", "Turning {n} documents into PDFs…") }]);
       try {
         work.current++;
         const r = await api.openFiles(files, stateRef.current.settings.pictures, password);
@@ -113,10 +121,16 @@ export default function App() {
           }
         }
         for (const f of r.failed) {
+          if (f.code === "office_missing") {
+            setNoOffice(true);
+            continue;
+          }
           fail(f.code === "password" ? { message: msg("This PDF is password protected. Open it under Advanced › Password protection") } : f, { prefix: basename(f.path), files: [f.path] });
         }
       } catch (e) {
         fail(e, { files });
+      } finally {
+        if (waiting) setToasts((all) => all.filter((x) => x.id !== waiting));
       }
     },
     [toast, fail],
@@ -237,6 +251,17 @@ export default function App() {
       {many && <ManyFiles onClose={closeMany} drop={coverDrop} />}
       {dragOver && <DropOverlay comparing={comparing} many={many} />}
       <ProblemFiles work={unfinished} />
+      {noOffice && (
+        <Question
+          text={t("Word and presentation files are turned into PDFs by an office program on this computer, but none was found. LibreOffice is free. On Windows, Word and PowerPoint work too, on a Mac also Pages and Keynote. Install one, then add the files again.")}
+          yes={t("Get LibreOffice")}
+          no={t("Close")}
+          onAnswer={(yes) => {
+            setNoOffice(false);
+            if (yes) api.openOfficePage().catch(fail);
+          }}
+        />
+      )}
       {sleeping && (
         <SleepCountdown
           onCancel={() => setSleepAfter(null)}

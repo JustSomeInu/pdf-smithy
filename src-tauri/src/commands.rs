@@ -13,6 +13,7 @@ use tauri::{AppHandle, Emitter, State};
 
 use crate::desktop;
 use crate::error::{ApiError, ApiResult};
+use crate::office;
 use crate::pdf::assembler::{self, PageSpec};
 use crate::pdf::compare;
 use crate::pdf::content;
@@ -159,9 +160,17 @@ fn open_one(path: &Path, password: Option<&str>, color: usize) -> ApiResult<Sour
     Ok(source(path, bytes, size, doc, password, color, None))
 }
 
-/// Opens a PDF, or a photo or scan as a page.
+/// Opens a PDF, a photo or scan as a page, or the PDF made of a Word or presentation file.
 fn open_file(path: &Path, password: Option<&str>, color: usize, layout: PictureLayout) -> ApiResult<Source> {
     let named = path.extension().is_some_and(|e| picture::EXTENSIONS.iter().any(|x| e.eq_ignore_ascii_case(x)));
+    if office::is_office(path) {
+        let file = std::fs::read(path)?;
+        let bytes = office::to_pdf(path)?;
+        let doc = assembler::load_document(&bytes, None).map_err(|e| ApiError::new(format!("Not a readable PDF: {e}")))?;
+        let src = source(path, bytes, file.len() as u64, doc, None, color, None);
+        let _ = src.hash.set(project::hash(&file));
+        return Ok(src);
+    }
     if !named {
         return open_one(path, password, color);
     }
@@ -227,11 +236,13 @@ pub async fn open_files(app: AppHandle, state: State<'_, AppState>, paths: Vec<S
     let base_color = state.next_color.fetch_add(paths.len(), Ordering::Relaxed);
     let opened: Vec<(String, ApiResult<Source>)> = blocking(move || {
         use rayon::prelude::*;
-        Ok(paths
-            .par_iter()
-            .enumerate()
-            .map(|(i, p)| (p.clone(), open_file(Path::new(p), password.as_deref(), base_color + i, layout.unwrap_or_default())))
-            .collect())
+        let open = |i: usize| open_file(Path::new(&paths[i]), password.as_deref(), base_color + i, layout.unwrap_or_default());
+        // An office program takes a while: one file after the other, and not on the threads that draw pages.
+        let (slow, fast): (Vec<usize>, Vec<usize>) = (0..paths.len()).partition(|i| office::is_office(Path::new(&paths[*i])));
+        let mut opened: Vec<_> = fast.into_par_iter().map(|i| (i, open(i))).collect();
+        opened.extend(slow.into_iter().map(|i| (i, open(i))));
+        opened.sort_by_key(|(i, _)| *i);
+        Ok(opened.into_iter().map(|(i, r)| (paths[i].clone(), r)).collect())
     })
     .await?;
 
@@ -688,7 +699,7 @@ fn describe(job: SaveJob, sources: &HashMap<String, Arc<Source>>) -> ApiResult<P
     let files: Vec<&Arc<Source>> = job.files.iter().map(|f| sources.get(&f.source_id).ok_or_else(|| ApiError::with_code("A file is no longer open", "not_found"))).collect::<ApiResult<_>>()?;
     let mut project = project::new(&job, |i| {
         let src = files[i];
-        project::FileRef { path: src.info.path.clone(), name: src.info.name.clone(), size: src.info.size, sha256: src.file_hash().into(), layout: src.layout, blank: src.info.blank.then(|| src.info.pages.first().map(|p| [p.width_pt, p.height_pt])).flatten(), fields: Default::default() }
+        project::FileRef { path: src.info.path.clone(), name: src.info.name.clone(), size: src.info.size, sha256: src.file_hash().into(), layout: src.layout, blank: src.info.blank.then(|| src.info.pages.first().map(|p| [p.width_pt, p.height_pt])).flatten(), pages: office::is_office(&src.path).then(|| office::fingerprint(&src.doc)), fields: Default::default() }
     });
     for (i, src) in files.iter().enumerate().filter(|(i, _)| !job.files[*i].fields.is_empty()) {
         project.keep_fields(i, &job.files[i].fields, &forms::list(&src.doc));
@@ -804,8 +815,18 @@ fn open_project_files(project: &Project, folder: Option<&Path>, passwords: &Hash
                 return blank_source(w, h, first_color + i).map_err(|_| problem(Reason::Unreadable));
             }
             let path = file.locate(folder).map_err(problem)?;
-            open_file(&path, passwords.get(&i).map(String::as_str), first_color + i, file.layout.unwrap_or_default())
-                .map_err(|e| problem(if e.code.as_deref() == Some("password") { Reason::Locked } else { Reason::Unreadable }))
+            let src = open_file(&path, passwords.get(&i).map(String::as_str), first_color + i, file.layout.unwrap_or_default()).map_err(|e| {
+                problem(match e.code.as_deref() {
+                    Some("password") => Reason::Locked,
+                    Some("office_missing") => Reason::NoOffice,
+                    _ => Reason::Unreadable,
+                })
+            })?;
+            // Boxes drawn before would cover something else.
+            if file.pages.as_ref().is_some_and(|pages| *pages != office::fingerprint(&src.doc)) {
+                return Err(problem(Reason::Relaid));
+            }
+            Ok(src)
         })
         .collect()
 }
@@ -1592,6 +1613,11 @@ pub async fn newer_version(app: tauri::AppHandle) -> Option<String> {
 #[tauri::command]
 pub fn open_download_page() {
     crate::update::open_page("pdf-smithy", suite_dir());
+}
+
+#[tauri::command]
+pub fn open_office_page() {
+    office::open_download_page();
 }
 
 #[cfg(test)]
@@ -2408,6 +2434,24 @@ mod tests {
         let blank = back[1].as_ref().ok().unwrap();
         assert!(blank.info.blank && blank.info.pages[0].width_pt == 842.0);
         assert!(back[0].is_ok());
+    }
+
+    #[test]
+    #[ignore = "runs the installed LibreOffice"]
+    fn office_files_come_back_in_projects_only_with_the_same_pages() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("Letter.rtf");
+        std::fs::write(&file, r"{\rtf1\ansi One\page Two}").unwrap();
+        let src = Arc::new(open_file(&file, None, 0, Default::default()).unwrap());
+        assert!(src.info.name == "Letter.rtf" && src.info.pages.len() == 2 && !src.info.picture);
+        let none = serde_json::json!([]);
+        let pages = serde_json::json!([project::tests::page(0, 1, none.clone(), none.clone())]);
+        let job = project::tests::job(&[&src.info.id], pages, none, serde_json::json!({}));
+        let mut project = describe(job, &HashMap::from([(src.info.id.clone(), src.clone())])).unwrap();
+        let open = |p: &Project| open_project_files(p, None, &HashMap::new(), 0).remove(0).map(|s| s.info.pages.len()).map_err(|e| e.reason);
+        assert_eq!(open(&project), Ok(2));
+        project.files[0].pages = Some("other pages".into());
+        assert_eq!(open(&project), Err(Reason::Relaid));
     }
 
     #[test]

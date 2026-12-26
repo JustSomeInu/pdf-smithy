@@ -3,18 +3,28 @@ export const de: Record<string, string> = {
   // Window and files
   "Undid: {label}": "Rückgängig: {label}",
   "Redid: {label}": "Wiederholt: {label}",
-  "Only PDFs and photos (JPEG, PNG) can be added": "Nur PDFs und Fotos (JPEG, PNG) können hinzugefügt werden",
+  "Only PDFs, photos (JPEG, PNG), Word and presentation files can be added": "Nur PDFs, Fotos (JPEG, PNG), Word-Dateien und Präsentationen können hinzugefügt werden",
+  "Turning 1 document into a PDF…": "1 Dokument wird in ein PDF umgewandelt…",
+  "Turning {n} documents into PDFs…": "{n} Dokumente werden in PDFs umgewandelt…",
+  "Word and presentation files are turned into PDFs by an office program on this computer, but none was found. LibreOffice is free. On Windows, Word and PowerPoint work too, on a Mac also Pages and Keynote. Install one, then add the files again.":
+    "Word-Dateien und Präsentationen wandelt ein Office-Programm auf diesem Computer in PDFs um, es wurde aber keines gefunden. LibreOffice ist kostenlos. Unter Windows gehen auch Word und PowerPoint, auf dem Mac auch Pages und Keynote. Eines davon installieren und die Dateien noch einmal hinzufügen.",
+  "Get LibreOffice": "LibreOffice holen",
+  Close: "Schließen",
+  "Word and presentation files need an office program on this computer": "Word-Dateien und Präsentationen brauchen ein Office-Programm auf diesem Computer",
+  "This file could not be turned into a PDF. It may be damaged or protected with a password": "Diese Datei konnte nicht in ein PDF umgewandelt werden. Sie ist vielleicht beschädigt oder mit einem Passwort geschützt",
+  "macOS does not let PDF Smithy use Pages or Keynote. Allow it in System Settings › Privacy & Security › Automation":
+    "macOS lässt PDF Smithy Pages und Keynote nicht verwenden. Erlauben unter Systemeinstellungen › Datenschutz & Sicherheit › Automation",
   "This PDF is password protected. Open it under Advanced › Password protection": "Dieses PDF ist mit einem Passwort geschützt. Öffnen unter Erweitert › Passwortschutz",
   "Part of the app is missing (pdfium)": "Ein Teil der App fehlt (pdfium)",
   "Previews and text recognition do not work; merging, compression and redaction still do. Install the app again.":
     "Vorschau und Texterkennung funktionieren nicht; Zusammenfügen, Komprimieren und Schwärzen schon. Bitte die App neu installieren.",
   "Drop one or two PDFs to compare them": "Ein oder zwei PDFs zum Vergleichen hier ablegen",
-  "Drop PDFs or photos to add them": "PDFs oder Fotos zum Hinzufügen hier ablegen",
+  "Drop PDFs, photos, Word or presentation files to add them": "PDFs, Fotos, Word-Dateien oder Präsentationen zum Hinzufügen hier ablegen",
   "Nothing open yet": "Noch nichts geöffnet",
-  "Drop PDFs or photos anywhere in this window to merge, sort, shrink or redact them. Everything stays on this computer.":
-    "PDFs oder Fotos in dieses Fenster ziehen und zusammenfügen, sortieren, verkleinern oder schwärzen. Alles bleibt auf diesem Computer.",
+  "Drop PDFs, photos, Word or presentation files anywhere in this window to merge, sort, shrink or redact them. Everything stays on this computer.":
+    "PDFs, Fotos, Word-Dateien oder Präsentationen in dieses Fenster ziehen und zusammenfügen, sortieren, verkleinern oder schwärzen. Alles bleibt auf diesem Computer.",
   "Add files": "Hinzufügen",
-  "PDFs and photos": "PDFs und Fotos",
+  "PDFs, photos and documents": "PDFs, Fotos und Dokumente",
   "Preset: {name}": "Voreinstellung: {name}",
   "Clear Workspace": "Alles leeren",
   Clear: "Leeren",
@@ -160,6 +170,8 @@ export const de: Record<string, string> = {
   "changed since then": "seitdem geändert",
   "needs its password": "braucht das Passwort",
   "cannot be read": "nicht lesbar",
+  "would now have different pages": "hätte jetzt andere Seiten",
+  "needs an office program": "braucht ein Office-Programm",
   "Some files cannot be used": "Manche Dateien sind nicht verwendbar",
   "Password for {name}": "Passwort für {name}",
   "Their pages are left out if you go on without them.": "Ohne sie fehlen ihre Seiten.",

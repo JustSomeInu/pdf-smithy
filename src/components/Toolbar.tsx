@@ -12,7 +12,7 @@ import { Button, IconButton, cx } from "./ui/controls";
 
 export async function pickFiles(pdfsOnly = false): Promise<string[]> {
   const pdf = { name: "PDF", extensions: ["pdf", "PDF"] };
-  const picked = await open({ title: t("Add files"), multiple: true, filters: [pdfsOnly ? pdf : { name: t("PDFs and photos"), extensions: OPENABLE }] });
+  const picked = await open({ title: t("Add files"), multiple: true, filters: [pdfsOnly ? pdf : { name: t("PDFs, photos and documents"), extensions: OPENABLE }] });
   if (!picked) return [];
   return Array.isArray(picked) ? picked : [picked];
 }
