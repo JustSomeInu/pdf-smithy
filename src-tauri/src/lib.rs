@@ -77,6 +77,8 @@ pub fn run() {
             commands::compare_pdfs,
             commands::cancel_compare,
             commands::close_compared,
+            commands::save_comparison,
+            commands::reveal_comparison,
             commands::list_fields,
             commands::render_filled_page,
             commands::import_signature,

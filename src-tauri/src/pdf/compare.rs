@@ -18,6 +18,7 @@ use rayon::prelude::*;
 use serde::Serialize;
 
 use super::geom::{norm_rotation, user_rect_to_norm, NormRect, Rect};
+use super::register::{strokes, Ink, Placement};
 use super::{renderer, search};
 
 /// One of the two documents.
@@ -366,7 +367,12 @@ fn read_ink(side: &Side, pages: &mut [Page], step: &(dyn Fn() + Sync), abort: &A
             sum[i] += 255 - (p[0] as u32 * 255 / paper).min(255);
             n[i] += 1;
         }
-        let cell = |x: usize, y: usize| sum[y * INK_W + x] / n[y * INK_W + x].max(1);
+        let plain: Vec<u32> = sum.iter().zip(&n).map(|(s, n)| s / n.max(&1)).collect();
+        // Paper that is grey or fades towards the edges is no ink.
+        let cell = |x: usize, y: usize| {
+            let around = (y.saturating_sub(4)..(y + 5).min(INK_H)).flat_map(|v| plain[v * INK_W + x.saturating_sub(4)..v * INK_W + (x + 5).min(INK_W)].iter());
+            plain[y * INK_W + x] - around.min().map_or(0, |&v| v.min(40))
+        };
         let mut ink = vec![0u8; INK_W * INK_H];
         for y in 0..INK_H {
             for x in 0..INK_W {
@@ -416,9 +422,13 @@ fn text_likeness(a: &[u64], b: &[u64]) -> f32 {
 }
 
 fn ink_likeness(a: &[u8], b: &[u8]) -> f32 {
-    let (diff, max) = a.iter().zip(b).fold((0u32, 0u32), |(d, m), (&x, &y)| (d + x.abs_diff(y) as u32, m + x.max(y) as u32));
+    // One scan may be paler than the other.
+    let total = |v: &[u8]| v.iter().map(|&x| x as f32).sum::<f32>().max(1.0);
+    let paler = (total(a) / total(b)).clamp(0.4, 2.5);
+    let (a, b) = (a.iter().map(|&x| x as f32 * (1.0 / paler).max(1.0)), b.iter().map(|&x| x as f32 * paler.max(1.0)));
+    let (diff, max) = a.zip(b).fold((0.0, 0.0), |(d, m), (x, y)| (d + (x - y).abs(), m + x.max(y)));
     // Two empty pages are alike.
-    if max < 200 { 1.0 } else { 1.0 - diff as f32 / max as f32 }
+    if max < 200.0 { 1.0 } else { 1.0 - diff / max }
 }
 
 /// How much two pages look like versions of one page, 0 when they do not.
@@ -810,6 +820,27 @@ impl Picture {
         [0, 1, 2].map(|c| (p[c] as i32 + self.paper[c] as i32).min(255))
     }
 
+    /// A scan can be paler as a whole: this one gets the contrast of the other. `ink` tells what
+    /// is printed there.
+    fn match_contrast(&mut self, other: &Picture, ink: &Ink) {
+        let depth = |p: &Picture| {
+            let dark = p.img.enumerate_pixels().step_by(3).filter(|(x, y, _)| ink.is_dark(*x, *y)).map(|(_, _, v)| 255 - (v[1] as i32 + p.paper[1] as i32).min(255));
+            let (sum, n) = dark.fold((0i64, 1i64), |(s, n), v| (s + v as i64, n + 1));
+            sum as f32 / n as f32
+        };
+        let by = (depth(other).max(1.0) / depth(self).max(1.0)).clamp(0.5, 2.0);
+        let paper = self.paper;
+        for v in self.img.pixels_mut() {
+            for c in 0..3 {
+                let dark = 255 - (v[c] as i32 + paper[c] as i32).min(255);
+                // Grey paper and shadows are not print and stay as they are.
+                let print = ((dark as f32 - 40.0) / 40.0).clamp(0.0, 1.0);
+                v[c] = (255.0 - dark as f32 * (1.0 + (by - 1.0) * print)).clamp(0.0, 255.0) as u8;
+            }
+        }
+        self.paper = [0; 3];
+    }
+
     /// Whether `v` is found within `reach` pixels of a place, allowing for soft edges.
     fn has(&self, v: [i32; 3], x: i32, y: i32, reach: i32, tolerance: i32) -> bool {
         let (mut lo, mut hi) = ([255; 3], [0; 3]);
@@ -829,20 +860,20 @@ impl Picture {
 /// Where the pages look different apart from their words.
 fn visual_changes(da: &PdfDocument, db: &PdfDocument, (i, j): (u32, u32), (p, q): (&Page, &Page), text: &TextDiff) -> Result<Vec<Change>, String> {
     let scale = (DPI / 72.0).min(1600.0 / p.w.max(p.h).max(q.w).max(q.h));
-    let scanned = p.words.is_empty() || q.words.is_empty();
-    let (a, b) = (Picture::render(da, i, p, scale, scanned)?, Picture::render(db, j, q, scale, scanned)?);
-    // A pixel at (x, y) on the first page belongs to (x + dx, y + dy) on the second.
-    let (dx, dy) = if scanned { registration(&a, &b) } else { (0, 0) };
-    let (reach, tolerance, least) = if scanned { (2, 72, 24) } else { (1, 48, 5) };
+    if p.words.is_empty() || q.words.is_empty() {
+        return scan_changes((da, db), (i, j), (p, q), scale);
+    }
+    let (a, b) = (Picture::render(da, i, p, scale, false)?, Picture::render(db, j, q, scale, false)?);
+    const TOLERANCE: i32 = 48;
     let (w, h) = (a.img.width().max(b.img.width()) as usize, a.img.height().max(b.img.height()) as usize);
 
     // Words are compared as text. Only those that stand where they were are looked at as well,
     // which finds other colours and fonts.
     let mut ignored = vec![false; w * h];
-    let mut ignore = |r: &Rect, dx: i32, dy: i32| {
+    let mut ignore = |r: &Rect| {
         let edge = |v: f32, by: i32| (v * scale) as i32 + by;
-        for y in (edge(r.y0, -2) - dy).max(0)..(edge(r.y1, 3) - dy).min(h as i32) {
-            for x in (edge(r.x0, -2) - dx).max(0)..(edge(r.x1, 3) - dx).min(w as i32) {
+        for y in edge(r.y0, -2).max(0)..edge(r.y1, 3).min(h as i32) {
+            for x in edge(r.x0, -2).max(0)..edge(r.x1, 3).min(w as i32) {
                 ignored[y as usize * w + x as usize] = true;
             }
         }
@@ -861,16 +892,15 @@ fn visual_changes(da: &PdfDocument, db: &PdfDocument, (i, j): (u32, u32), (p, q)
             let by = |f: f32, s: f32| ((s - f) * scale).round() as i32;
             *moves.entry((by(f.rects[0].x0, s.rects[0].x0), by(f.rects[0].y0, s.rects[0].y0))).or_default() += 1;
         }
-        first.into_iter().flat_map(|w| &w.rects).for_each(|r| ignore(r, 0, 0));
-        second.into_iter().flat_map(|w| &w.rects).for_each(|r| ignore(r, dx, dy));
+        first.into_iter().chain(second).flat_map(|w| &w.rects).for_each(&mut ignore);
     }
     // Pictures and lines that moved along with the text have not changed either.
-    let mut moves: Vec<_> = moves.into_iter().filter(|m| m.1 >= 3 && !scanned).collect();
+    let mut moves: Vec<_> = moves.into_iter().filter(|m| m.1 >= 3).collect();
     moves.sort_by_key(|m| (std::cmp::Reverse(m.1), m.0));
     moves.truncate(3);
     let moved_along = |x: i32, y: i32| {
-        let whole = |m: &(i32, i32)| b.has(a.at(x, y), x + m.0, y + m.1, 1, tolerance);
-        let from = |m: &(i32, i32)| a.has(b.at(x, y), x - m.0, y - m.1, 1, tolerance);
+        let whole = |m: &(i32, i32)| b.has(a.at(x, y), x + m.0, y + m.1, 1, TOLERANCE);
+        let from = |m: &(i32, i32)| a.has(b.at(x, y), x - m.0, y - m.1, 1, TOLERANCE);
         moves.iter().any(|(m, _)| whole(m)) && moves.iter().any(|(m, _)| from(m))
     };
 
@@ -878,26 +908,73 @@ fn visual_changes(da: &PdfDocument, db: &PdfDocument, (i, j): (u32, u32), (p, q)
     let mut cells = vec![0u32; cw * ch];
     for y in 0..h {
         for x in 0..w {
-            if ignored[y * w + x] {
-                continue;
+            if !ignored[y * w + x] && differs(&a, &b, x as i32, y as i32, 1, TOLERANCE) && !moved_along(x as i32, y as i32) {
+                cells[y / CELL * cw + x / CELL] += 1;
             }
-            let (x, y) = (x as i32, y as i32);
-            let (v, u) = (a.at(x, y), b.at(x + dx, y + dy));
-            if (0..3).all(|c| (v[c] - u[c]).abs() <= tolerance) {
-                continue;
-            }
-            if b.has(v, x + dx, y + dy, reach, tolerance) && a.has(u, x, y, reach, tolerance) || moved_along(x, y) {
-                continue;
-            }
-            cells[y as usize / CELL * cw + x as usize / CELL] += 1;
         }
     }
-    let place = |r: &Rect, dx: i32, dy: i32, page: &Page| {
-        let px = |v: f32, by: i32, end: f32| ((v * CELL as f32 + by as f32) / scale).clamp(0.0, end);
-        to_norm(&Rect::new(px(r.x0, dx, page.w), px(r.y0, dy, page.h), px(r.x1, dx, page.w), px(r.y1, dy, page.h)), page)
-    };
-    let regions = regions(&cells, cw, ch, least);
-    Ok(regions.iter().map(|r| Change { kind: ChangeKind::Visual, before: String::new(), after: String::new(), a: vec![place(r, 0, 0, p)], b: vec![place(r, dx, dy, q)] }).collect())
+    let place = |r: &Rect, page: &Page| to_norm(&in_points(r, CELL as f32 / scale, page), page);
+    Ok(regions(&cells, cw, ch, 5).iter().map(|r| visual(place(r, p), place(r, q))).collect())
+}
+
+fn visual(a: NormRect, b: NormRect) -> Change {
+    Change { kind: ChangeKind::Visual, before: String::new(), after: String::new(), a: vec![a], b: vec![b] }
+}
+
+/// An area in other units, as far as it lies on the page.
+fn in_points(r: &Rect, unit: f32, page: &Page) -> Rect {
+    let (x, y) = (|v: f32| (v * unit).clamp(0.0, page.w), |v: f32| (v * unit).clamp(0.0, page.h));
+    Rect::new(x(r.x0), y(r.y0), x(r.x1), y(r.y1))
+}
+
+/// Whether either picture has something at a place that the other has not even nearby.
+fn differs(a: &Picture, b: &Picture, x: i32, y: i32, reach: i32, tolerance: i32) -> bool {
+    let (v, u) = (a.at(x, y), b.at(x, y));
+    (0..3).any(|c| (v[c] - u[c]).abs() > tolerance) && !(b.has(v, x, y, reach, tolerance) && a.has(u, x, y, reach, tolerance))
+}
+
+/// Where the pages look different when one of them, or both, are only a picture. The second is
+/// laid over the first, then colours and areas are compared, and at twice the size strokes.
+fn scan_changes((da, db): (&PdfDocument, &PdfDocument), (i, j): (u32, u32), (p, q): (&Page, &Page), scale: f32) -> Result<Vec<Change>, String> {
+    const FINE: usize = 2;
+    /// Scanners leave shadows along the edges of the paper, about 2 mm wide.
+    const EDGE: usize = 8;
+    let fine = scale * FINE as f32;
+    let (a, b) = (Picture::render(da, i, p, fine, true)?, Picture::render(db, j, q, fine, true)?);
+    if a.img == b.img {
+        return Ok(Vec::new());
+    }
+    let ink = Ink::new(&a.img);
+    let placement = Placement::find(&ink, &Ink::new(&b.img));
+    let (w, h) = a.img.dimensions();
+    let mut b = Picture { img: placement.draw(&b.img, w, h, b.paper.map(|add| 255 - add)), paper: b.paper };
+    let strokes = strokes(&ink, &Ink::new(&b.img), EDGE * FINE);
+
+    let half = |p: Picture| Picture { img: image::imageops::thumbnail(&p.img, w.div_ceil(FINE as u32), h.div_ceil(FINE as u32)), paper: p.paper };
+    b.match_contrast(&a, &ink);
+    let (a, b) = (half(a), half(b));
+    let (w, h) = (a.img.width() as usize, a.img.height() as usize);
+    let inside = |x: usize, y: usize| (EDGE..w.saturating_sub(EDGE)).contains(&x) && (EDGE..h.saturating_sub(EDGE)).contains(&y);
+    let (cw, ch) = (w.div_ceil(CELL), h.div_ceil(CELL));
+    let mut cells = vec![0u32; cw * ch];
+    for (x, y) in (0..h).flat_map(|y| (0..w).map(move |x| (x, y))).filter(|&(x, y)| inside(x, y)) {
+        cells[y / CELL * cw + x / CELL] += differs(&a, &b, x as i32, y as i32, 2, 72) as u32;
+    }
+    const LEAST: u32 = 24;
+    for (x, y) in strokes.into_iter().map(|(x, y)| (x / FINE, y / FINE)) {
+        cells[y / CELL * cw + x / CELL] += LEAST;
+    }
+    let found = regions(&cells, cw, ch, LEAST);
+    Ok(found
+        .iter()
+        .map(|r| {
+            // With some room, as often only a part of a letter differs.
+            let unit = (CELL * FINE) as f32;
+            let r = Rect::new((r.x0 - 0.5) * unit, (r.y0 - 0.5) * unit, (r.x1 + 0.5) * unit, (r.y1 + 0.5) * unit);
+            let place = |r: &Rect, page: &Page| to_norm(&in_points(r, 1.0 / fine, page), page);
+            visual(place(&r, p), place(&placement.area(&r), q))
+        })
+        .collect())
 }
 
 /// Groups marked cells that lie close together. More than a page can show become one.
@@ -942,44 +1019,6 @@ fn regions(cells: &[u32], w: usize, h: usize, least: u32) -> Vec<Rect> {
         merged = merged.into_iter().reduce(|a, b| a.union(&b)).into_iter().collect();
     }
     merged
-}
-
-/// How far the second scan sits from the first, in pixels: paper is never put down twice at
-/// the same place.
-fn registration(a: &Picture, b: &Picture) -> (i32, i32) {
-    const STEP: usize = 4;
-    const REACH: i32 = 7;
-    let (w, h) = (a.img.width().min(b.img.width()) as usize / STEP, a.img.height().min(b.img.height()) as usize / STEP);
-    let small = |p: &Picture| {
-        let mut out = vec![0i32; w * h];
-        for (i, v) in out.iter_mut().enumerate() {
-            let (x, y) = (i % w * STEP, i / w * STEP);
-            *v = (0..STEP * STEP).map(|k| p.at((x + k % STEP) as i32, (y + k / STEP) as i32)[1]).sum::<i32>() / (STEP * STEP) as i32;
-        }
-        out
-    };
-    let (sa, sb) = (small(a), small(b));
-    let (iw, ih) = (w as i32, h as i32);
-    let coarse = |dx: i32, dy: i32| {
-        let mut sum = 0i64;
-        for y in REACH..ih - REACH {
-            for x in REACH..iw - REACH {
-                sum += (sa[(y * iw + x) as usize] - sb[((y + dy) * iw + x + dx) as usize]).abs() as i64;
-            }
-        }
-        sum
-    };
-    let best = |around: (i32, i32), reach: i32, cost: &dyn Fn(i32, i32) -> i64| {
-        let all = (-reach..=reach).flat_map(|dy| (-reach..=reach).map(move |dx| (around.0 + dx, around.1 + dy)));
-        all.min_by_key(|&(dx, dy)| (cost(dx, dy), dx.abs() + dy.abs())).unwrap_or(around)
-    };
-    if iw <= 2 * REACH || ih <= 2 * REACH {
-        return (0, 0);
-    }
-    let (cx, cy) = best((0, 0), REACH, &coarse);
-    let (fw, fh) = ((w * STEP) as i32, (h * STEP) as i32);
-    let fine = |dx: i32, dy: i32| (0..fh).step_by(3).flat_map(|y| (0..fw).step_by(3).map(move |x| (x, y))).map(|(x, y)| (a.at(x, y)[1] - b.at(x + dx, y + dy)[1]).abs() as i64).sum();
-    best((cx * STEP as i32, cy * STEP as i32), 3, &fine)
 }
 
 #[cfg(test)]
@@ -1139,5 +1178,46 @@ mod tests {
         let chars: Vec<(char, Option<Rect>)> = "of\u{fb01}ce exam\u{2}\r\nple".chars().enumerate().map(|(i, c)| (c, if c.is_whitespace() { None } else { r(i as f32 * 5.0) })).collect();
         let w = words(&chars);
         assert_eq!(w.iter().map(|w| w.key.as_str()).collect::<Vec<_>>(), ["office", "example"]);
+    }
+
+    /// A scan of the lines: a grey, noisy picture, turned and shifted.
+    fn scan(lines: &[String], degrees: f32, shift: f32, seed: u32) -> Document {
+        let mut bytes = Vec::new();
+        lines_pdf(&[lines.to_vec()]).save_to(&mut bytes).unwrap();
+        let page = renderer::render_page(&bytes, None, 0, 1700, 0).unwrap().to_luma8();
+        let (sin, cos) = degrees.to_radians().sin_cos();
+        let (cx, cy) = (page.width() as f32 / 2.0, page.height() as f32 / 2.0);
+        let mut noise = seed;
+        let img = image::GrayImage::from_fn(page.width(), page.height(), |x, y| {
+            let (u, v) = (x as f32 - cx - shift, y as f32 - cy + shift);
+            let (u, v) = (cos * u + sin * v + cx, cos * v - sin * u + cy);
+            let at = |dx: u32, dy: u32| page.get_pixel_checked(u.max(0.0) as u32 + dx, v.max(0.0) as u32 + dy).map_or(255.0, |p| p[0] as f32);
+            let (fx, fy) = (u.max(0.0).fract(), v.max(0.0).fract());
+            let ink = (at(0, 0) * (1.0 - fx) + at(1, 0) * fx) * (1.0 - fy) + (at(0, 1) * (1.0 - fx) + at(1, 1) * fx) * fy;
+            noise = noise.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            image::Luma([(ink * 0.85 + 20.0 + (noise >> 27) as f32) as u8])
+        });
+        let png = crate::pdf::picture::write_png(&image::DynamicImage::ImageLuma8(img), 200).unwrap();
+        crate::pdf::picture::to_pdf(&png, crate::pdf::picture::PictureLayout { page: crate::pdf::picture::PageSize::Letter, margin_mm: 0.0 }).unwrap()
+    }
+
+    #[test]
+    fn one_changed_digit_is_found_in_a_tilted_scan() {
+        if !renderer::init(None) {
+            eprintln!("pdfium not available; skipping");
+            return;
+        }
+        let mut lines = [prose(1), prose(2)].concat();
+        lines[7] = "the rent of 900 euros is due on the first day".into();
+        let before = scan(&lines, 0.2, 0.0, 1);
+        let again = run(&before, &scan(&lines, -0.9, 9.0, 2)).unwrap();
+        assert_eq!(kinds(&again), [(RowKind::Same, Some(0), Some(0))], "noise and tilt are no change: {:?}", again.rows[0].changes);
+        lines[7] = lines[7].replace("900", "950");
+        let r = run(&before, &scan(&lines, -0.9, 9.0, 3)).unwrap();
+        let changes = &r.rows[0].changes;
+        assert_eq!(changes.len(), 1, "{changes:?}");
+        // On the eighth line, behind "the rent of 9".
+        let (x, y) = ((changes[0].a[0].x + changes[0].a[0].w / 2.0) * 612.0, (changes[0].a[0].y + changes[0].a[0].h / 2.0) * 792.0);
+        assert!((130.0..150.0).contains(&x) && (180.0..204.0).contains(&y), "{x} {y}");
     }
 }
