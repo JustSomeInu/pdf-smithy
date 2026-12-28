@@ -114,6 +114,8 @@ daneben. Beide arbeiten an denselben Seiten.
 ### Vergleichen
 
 **Vergleichen** legt zwei PDFs nebeneinander und markiert die Unterschiede. Beide bleiben unverändert.
+**Als PDF speichern** unter der Seitenliste hält das Ergebnis fest: beide Versionen jeder Seite nebeneinander, mit Markierungen.
+Bei **Nur Unterschiede** fehlen die Seiten ohne Unterschiede.
 
 ## Datenschutz
 

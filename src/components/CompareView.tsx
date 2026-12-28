@@ -1,11 +1,11 @@
 // Compare two PDFs side by side and step through the differences. Works on the files as they
 // are; the workspace stays as it is behind this view.
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type MutableRefObject } from "react";
-import { open } from "@tauri-apps/plugin-dialog";
+import { open, save } from "@tauri-apps/plugin-dialog";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ArrowLeftRight, ChevronLeft, ChevronRight, FolderOpen, X } from "lucide-react";
+import { ArrowLeftRight, ChevronLeft, ChevronRight, Download, FolderOpen, X } from "lucide-react";
 import { api, errorCode, events, shownError, type CompareProgress, type CompareReport, type CompareRow, type NormRect, type SourceInfo } from "../lib/api";
-import { summarizeReport, compareSteps, type CompareStep } from "../lib/compare";
+import { comparisonLabels, comparisonPath, comparisonSheets, compareSteps, describePage, describeUnchanged, summarizeReport, type CompareStep } from "../lib/compare";
 import { useWorkspace } from "../lib/context";
 import { basename, formatBytes } from "../lib/format";
 import { pct } from "./marks";
@@ -329,6 +329,27 @@ function Result({ report, files, onKey }: { report: CompareReport; files: Record
     }
   }, []);
 
+  const { toast, fail } = useWorkspace();
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState<string | null>(null);
+  const saveAs = async () => {
+    const chosen = await save({ title: t("Save comparison"), defaultPath: comparisonPath(files.b.path), filters: [{ name: "PDF", extensions: ["pdf"] }] });
+    if (!chosen) return;
+    // The file window has asked about replacing a file, but only under the name typed there.
+    const named = chosen.toLowerCase().endsWith(".pdf");
+    const path = named ? chosen : `${chosen}.pdf`;
+    setSaving(true);
+    try {
+      await api.saveComparison(files.a.id, files.b.id, comparisonSheets(shown.map((i) => report.rows[i])), comparisonLabels(), path, named);
+      setSaved(path);
+      toast("ok", t("Saved {name}", { name: basename(path) }));
+    } catch (e) {
+      fail(e, { files: [path] });
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const summary = summarizeReport(report);
   const change = step?.change == null ? null : row.changes[step.change];
 
@@ -345,6 +366,21 @@ function Result({ report, files, onKey }: { report: CompareReport; files: Record
               <Chip checked={onlyChanges} onChange={setOnlyChanges}>
                 {t("Only differences")}
               </Chip>
+            )}
+          </div>
+          <div className="order-last flex flex-col gap-2 px-3 py-3 border-t border-line">
+            <Button
+              size="sm"
+              disabled={saving}
+              onClick={saveAs}
+              title={onlyChanges && steps.length ? t("Both versions side by side with the marks, only pages with differences") : t("Both versions side by side with the marks, all pages")}
+            >
+              <Download size={14} strokeWidth={1.5} /> {saving ? t("Saving…") : t("Save as PDF")}
+            </Button>
+            {saved && (
+              <button type="button" className="num text-[11px] text-muted hover:text-text underline text-left truncate" title={saved} onClick={() => api.revealComparison().catch(fail)}>
+                {basename(saved)}
+              </button>
             )}
           </div>
           <div ref={list} className="flex-1 min-h-0 overflow-y-auto">
@@ -425,11 +461,7 @@ function Detail({ row, change }: { row: CompareRow | undefined; change: CompareR
       </span>
     );
   if (change) return <>{t("Looks different here: a picture, line, colour or font")}</>;
-  if (row.kind === "added") return <>{t("Page {n} is new", { n: row.b! + 1 })}</>;
-  if (row.kind === "removed") return <>{t("Page {n} is no longer there", { n: row.a! + 1 })}</>;
-  if (row.kind === "moved") return <>{t("Page {a} is now page {b}", { a: row.a! + 1, b: row.b! + 1 })}</>;
-  if (row.resized) return <>{t("The page has another size or rotation")}</>;
-  return <>{row.shifted ? t("Same text, but some of it sits elsewhere on the page") : t("No differences on this page")}</>;
+  return <>{describePage(row) ?? describeUnchanged(row)}</>;
 }
 
 function Pane({

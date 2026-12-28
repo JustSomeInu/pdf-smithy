@@ -218,6 +218,15 @@ export interface CompareReport {
   sameFile: boolean;
 }
 
+/** Two pages next to each other in a saved comparison. */
+export interface ComparisonSheet {
+  a: number | null;
+  b: number | null;
+  marksA: { rect: NormRect; visual: boolean }[];
+  marksB: { rect: NormRect; visual: boolean }[];
+  note: string;
+}
+
 export interface CompressOptions {
   maxDpi: number;
   jpegQuality: number;
@@ -401,6 +410,9 @@ export const api = {
   comparePdfs: (before: string, after: string) => invoke<CompareReport>("compare_pdfs", { before, after }),
   cancelCompare: () => invoke<void>("cancel_compare"),
   closeCompared: () => invoke<void>("close_compared"),
+  saveComparison: (before: string, after: string, sheets: ComparisonSheet[], labels: Record<string, string>, path: string, overwrite: boolean) =>
+    invoke<void>("save_comparison", { before, after, sheets, labels, path, overwrite }),
+  revealComparison: () => invoke<void>("reveal_comparison"),
   exportPdf: (job: ExportJob) => invoke<ExportReport>("export_pdf", { job }),
   exportPictures: (job: ExportJob, options: PictureOptions) => invoke<ExportReport>("export_pictures", { job, options }),
   exportMany: (paths: string[], options: ManyOptions) => invoke<ManyResult[]>("export_many", { paths, options }),

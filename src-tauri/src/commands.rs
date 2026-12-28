@@ -31,6 +31,7 @@ use crate::pdf::markup::{self, RedactStyle};
 use crate::pdf::redactor::{self, RedactStats};
 use crate::pdf::renderer::{self, PageInfo, ThumbJob};
 use crate::pdf::search;
+use crate::pdf::side_by_side::{self, Labels, Sheet};
 use crate::pdf::stamp::{self, Stamp};
 use crate::pdf::textfont;
 use crate::project::{self, Problem, Project, Reason, SaveJob};
@@ -83,6 +84,8 @@ pub struct AppState {
     compare_abort: Mutex<Arc<AtomicBool>>,
     /// First file of the last export.
     last_output: Mutex<Option<PathBuf>>,
+    /// The last comparison saved as a PDF.
+    last_comparison: Mutex<Option<PathBuf>>,
 }
 
 impl AppState {
@@ -514,6 +517,50 @@ pub fn cancel_compare(state: State<'_, AppState>) {
 pub fn close_compared(state: State<'_, AppState>) {
     cancel_compare(state.clone());
     state.compared.lock().unwrap().clear();
+}
+
+/// Saves the shown part of a comparison as a PDF with both versions side by side.
+#[tauri::command]
+pub async fn save_comparison(state: State<'_, AppState>, before: String, after: String, sheets: Vec<Sheet>, labels: Labels, path: String, overwrite: bool) -> ApiResult<()> {
+    let (a, b) = (state.source(&before)?, state.source(&after)?);
+    let mut open: Vec<PathBuf> = Vec::new();
+    for files in [&state.sources, &state.compared] {
+        open.extend(files.lock().unwrap().values().map(|s| s.path.clone()));
+    }
+    let path = PathBuf::from(path);
+    let saved = path.clone();
+    blocking(move || {
+        if path.canonicalize().is_ok_and(|p| open.iter().any(|o| o.canonicalize().is_ok_and(|o| o == p))) {
+            return Err(ApiError::with_code(format!("Refusing to overwrite the source file {}", path.display()), "source_overwrite"));
+        }
+        let [a, b] = [&a, &b].map(|s| side_by_side::Side { name: &s.info.name, doc: &s.doc });
+        let mut doc = side_by_side::build(&a, &b, &sheets, &labels).map_err(ApiError::new)?;
+        let mut bytes = Vec::new();
+        doc.save_with_options(&mut bytes, SaveOptions::builder().use_object_streams(true).use_xref_streams(true).build())?;
+        write_file(&path, &bytes, overwrite)
+    })
+    .await?;
+    *state.last_comparison.lock().unwrap() = Some(saved);
+    Ok(())
+}
+
+/// Shows the last saved comparison in the file manager.
+#[tauri::command]
+pub async fn reveal_comparison(state: State<'_, AppState>) -> ApiResult<()> {
+    let path = state.last_comparison.lock().unwrap().clone().ok_or_else(|| ApiError::new("Nothing has been exported yet"))?;
+    blocking(move || desktop::reveal(&path)).await
+}
+
+/// Writes a finished file in one go, so that a failure leaves nothing half done behind.
+fn write_file(path: &Path, bytes: &[u8], overwrite: bool) -> ApiResult<()> {
+    let tmp = path.with_extension("pdf.anvil-tmp");
+    let written = std::fs::write(&tmp, bytes).map_err(ApiError::from).and_then(|_| {
+        if path.exists() && !overwrite {
+            return Err(ApiError::with_code(format!("{} already exists", path.display()), "exists"));
+        }
+        Ok(std::fs::rename(&tmp, path)?)
+    });
+    written.inspect_err(|_| drop(std::fs::remove_file(&tmp)))
 }
 
 /// The form fields of a document that can be filled.
@@ -950,14 +997,7 @@ fn run_export(emit: Emit, job: &ExportJob, sources: &HashMap<String, Arc<Source>
             None => save_document(&mut out, job)?,
         };
         progress("write", n, targets.len());
-        let tmp = path.with_extension("pdf.anvil-tmp");
-        let written = std::fs::write(&tmp, &bytes).map_err(ApiError::from).and_then(|_| {
-            if path.exists() && !job.overwrite {
-                return Err(ApiError::with_code(format!("{} already exists", path.display()), "exists"));
-            }
-            Ok(std::fs::rename(&tmp, &path)?)
-        });
-        written.inspect_err(|_| drop(std::fs::remove_file(&tmp)))?;
+        write_file(&path, &bytes, job.overwrite)?;
         report.output_bytes += bytes.len() as u64;
         report.outputs.push(OutputFile { path: path.display().to_string(), bytes: bytes.len() as u64 });
     }
@@ -2353,6 +2393,32 @@ mod tests {
         }).unwrap();
         let pdf = run("b.pdf", "again.pdf", NormRect { x: 0.0, y: 0.3, w: 1.0, h: 0.4 }, &|job| job.pages[1].page_index = 1);
         assert_eq!(words(&pdf), ["[1, 1]", "[0, 1]"]);
+    }
+
+    /// A protected form is readable next to its counterpart. Needs pdfium.
+    #[test]
+    fn a_locked_form_can_be_shown_side_by_side() {
+        if !crate::pdf::renderer::init(None) {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let (locked, out) = (dir.path().join("locked.pdf"), dir.path().join("out.pdf"));
+        let mut form = crate::pdf::testutil::form_pdf();
+        forms::fill(&mut form, &HashMap::from([("person.name".to_string(), vec!["Miller".to_string()])]));
+        let pw = PasswordOptions { user: "sesame".into(), owner: String::new(), allow_print: true, allow_copy: true };
+        std::fs::write(&locked, save_document(&mut form, &job_with(Some(pw), false)).unwrap()).unwrap();
+        let src = open_one(&locked, Some("sesame"), 0).unwrap();
+        let labels: Labels = serde_json::from_value(serde_json::json!({ "before": "A", "after": "B", "missingA": "", "missingB": "", "removed": "", "added": "", "visual": "" })).unwrap();
+        let sheets: Vec<Sheet> = serde_json::from_value(serde_json::json!([{ "a": 0, "b": 1, "marksA": [{ "rect": { "x": 0.1, "y": 0.1, "w": 0.1, "h": 0.1 }, "visual": false }], "marksB": [], "note": "" }])).unwrap();
+        let side = || side_by_side::Side { name: "form.pdf", doc: &src.doc };
+        let mut bytes = Vec::new();
+        side_by_side::build(&side(), &side(), &sheets, &labels).unwrap().save_to(&mut bytes).unwrap();
+        write_file(&out, &bytes, false).unwrap();
+        assert_eq!(write_file(&out, b"other", false).unwrap_err().code.as_deref(), Some("exists"));
+        assert_eq!(std::fs::read(&out).unwrap(), bytes);
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2, "nothing left behind");
+        let pdf = crate::pdf::renderer::pdfium().unwrap().load_pdf_from_byte_slice(&bytes, None).unwrap();
+        assert_eq!(pdf.pages().first().unwrap().text().unwrap().all().matches("Miller").count(), 2);
     }
 
     #[test]

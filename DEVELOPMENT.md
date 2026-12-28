@@ -117,10 +117,11 @@ The top toolbar contains a persistent segmented toggle switching between **`SIMP
 - Puts two PDFs side by side, open ones or files chosen only for this, marks what differs and steps through it (`←` / `→`). It reads the files as saved and never changes them or the workspace; files opened for it are kept apart from the workspace and dropped on closing.
 - Pages are paired first, by their words or, without text, by how they look, so an added or removed page does not mark the pages after it. Words are then compared as text; text that only moved, also on to the next page, is a note and not a difference. What is not text is compared as a rendered picture with some tolerance; scans are lined up first. A scan next to a page with text is compared by looks only.
 - Bookmarks and document properties are not compared, and the result says so.
+- `Save as PDF` (`side_by_side.rs`) puts the listed page pairs on landscape sheets with their marks. Pages are placed as form objects, not as pictures; comments and form fields are flattened into them first. Only the shown pages get into the file, and no document properties.
 
 ## Repository & CI Standards
 - Organize Rust modules cleanly under `src-tauri/src/`:
-  - `pdf/` (`renderer.rs`, `assembler.rs`, `compressor.rs`, `redactor.rs`, `ocr.rs`, `metadata.rs`, `search.rs`, `numbering.rs`, `stamp.rs`, `overlay.rs`, `forms.rs`, `textfont.rs`, `compare.rs`, `outline.rs`, `covered.rs`)
+  - `pdf/` (`renderer.rs`, `assembler.rs`, `compressor.rs`, `redactor.rs`, `ocr.rs`, `metadata.rs`, `search.rs`, `numbering.rs`, `stamp.rs`, `overlay.rs`, `forms.rs`, `textfont.rs`, `compare.rs`, `side_by_side.rs`, `outline.rs`, `covered.rs`)
   - `commands.rs` (Tauri IPC commands)
 - Releases (`.github/workflows/release.yml`): pushing a tag `v<version>` that equals the version in `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml` builds exactly one file per system into a draft: `PDF-Smithy_<version>_aarch64.dmg`, `PDF-Smithy_<version>_x64-setup.exe` (NSIS, per user) and `PDF-Smithy_<version>_amd64.AppImage`. The publish job adds `SHA256SUMS.txt` and publishes only when every build succeeded. Smithy Hub finds the files by the ends of these names, so do not change them or add other kinds of installers. A manual run only builds and tests; it keeps nothing. The workflow fetches and bundles the `pdfium` library of each system, so the files work without anything else installed.
 - Run `cargo test`, `npm test` and `npm run build` at every milestone to verify zero warnings and clean compilation.
