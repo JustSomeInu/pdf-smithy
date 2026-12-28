@@ -404,6 +404,8 @@ export const api = {
   exportPdf: (job: ExportJob) => invoke<ExportReport>("export_pdf", { job }),
   exportPictures: (job: ExportJob, options: PictureOptions) => invoke<ExportReport>("export_pictures", { job, options }),
   exportMany: (paths: string[], options: ManyOptions) => invoke<ManyResult[]>("export_many", { paths, options }),
+  pictureTargets: () => invoke<SendTarget[]>("picture_targets"),
+  sendPictures: (target: string) => invoke<void>("send_pictures", { target }),
   cancelExport: () => invoke<void>("cancel_export"),
   takeOpened: () => invoke<string[]>("take_opened"),
   saveUnfinished: (job: SaveJob) => invoke<void>("save_unfinished", { job }),
@@ -417,6 +419,12 @@ export const api = {
   errorReport: (error: string, files: string[], context: Record<string, string>) => invoke<string>("error_report", { error, files, context }),
   pathExists: (path: string) => invoke<boolean>("path_exists", { path }),
 };
+
+/** Another app that saved pictures can be sent to. */
+export interface SendTarget {
+  id: string;
+  name: string;
+}
 
 export interface ThumbReady {
   sourceId: string;

@@ -104,7 +104,7 @@ beside it. Both work on the same pages.
 | Page numbers | Position, first number, **Show total** (3 / 12) and **Skip first page**. Off at first. |
 | Stamp | A word or a logo on all or some pages, with position, size, opacity and colour. |
 | Photos and scans | Page size (**A4**, **Letter** or **Like the photo**) and margin for photos added as pages. |
-| Pages as pictures | Saves finished pages as PNG (exact) or JPEG (smaller). A higher resolution (DPI) is sharper and larger. |
+| Pages as pictures | Saves finished pages as PNG (exact) or JPEG (smaller). A higher resolution (DPI) is sharper and larger. **Send to Image Smithy** then opens them there, when it is installed and has been opened once. |
 | Compression & optimization | **Highest resolution** and **JPEG quality** set exactly how pictures shrink. Pictures can become grey, and comments and form fields can be removed. **Clean up unused parts** drops leftovers in the file. |
 | Offline OCR | Text recognition for this page or all scans. **Show text side-by-side** lets you check the result. |
 | Metadata inspector | Shows and changes title, author and other details of the file. |

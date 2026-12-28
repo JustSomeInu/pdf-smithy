@@ -45,7 +45,7 @@ pub fn run() {
                 eprintln!("[pdf-anvil] unfinished work: {e}");
             }
             if let Some(dir) = commands::suite_dir().filter(|_| !cfg!(debug_assertions)) {
-                let _ = suite::register(&dir, "pdf-anvil", "PDF Smithy", env!("CARGO_PKG_VERSION"), desktop::OPENS); // so that Smithy Hub finds it
+                let _ = suite::register(&dir, commands::APP_ID, "PDF Smithy", env!("CARGO_PKG_VERSION"), desktop::OPENS); // so that Smithy Hub finds it
             }
             let cwd = std::env::current_dir().unwrap_or_default();
             desktop::open_files(app.handle(), suite::files_from_args(std::env::args_os().skip(1), &cwd, desktop::OPENS));
@@ -82,6 +82,8 @@ pub fn run() {
             commands::export_pdf,
             commands::export_pictures,
             commands::export_many,
+            commands::picture_targets,
+            commands::send_pictures,
             commands::cancel_export,
             commands::path_exists,
             commands::save_unfinished,

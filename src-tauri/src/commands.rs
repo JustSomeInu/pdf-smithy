@@ -83,6 +83,8 @@ pub struct AppState {
     compare_abort: Mutex<Arc<AtomicBool>>,
     /// First file of the last export.
     last_output: Mutex<Option<PathBuf>>,
+    /// Pictures of the last export, the only files that are sent to other apps.
+    pictures: Mutex<Vec<PathBuf>>,
 }
 
 impl AppState {
@@ -1284,7 +1286,10 @@ pub async fn export_pictures(app: AppHandle, state: State<'_, AppState>, job: Ex
         run_picture_export(&emit, job, &options, &sources, &abort)
     })
     .await
-    .inspect(|r| state.keep_output(r))
+    .inspect(|r| {
+        state.keep_output(r);
+        *state.pictures.lock().unwrap() = r.outputs.iter().map(|o| PathBuf::from(&o.path)).collect();
+    })
 }
 
 /// Pictures are taken of the finished document, never of the sources: what is redacted or
@@ -1598,6 +1603,45 @@ fn save_document(doc: &mut Document, job: &ExportJob) -> ApiResult<Vec<u8>> {
     Ok(buf)
 }
 
+pub const APP_ID: &str = "pdf-anvil";
+/// Image Smithy, which goes on with pages saved as pictures.
+const SEND_TO: &str = "img-forge";
+
+/// Longest list of file names one program can be started with; Windows allows 32,767 characters.
+const MAX_NAMES: usize = if cfg!(windows) { 30_000 } else { 200_000 };
+
+fn too_many(files: &[PathBuf]) -> bool {
+    files.iter().map(|f| f.as_os_str().len() + 3).sum::<usize>() > MAX_NAMES
+}
+
+#[derive(Debug, Serialize)]
+pub struct Target {
+    id: String,
+    name: String,
+}
+
+fn targets_in(dir: &Path, files: &[PathBuf]) -> Vec<Target> {
+    let found = suite::targets(dir, APP_ID, files).into_iter();
+    found.filter(|e| e.id == SEND_TO).map(|e| Target { id: e.id, name: e.name }).collect()
+}
+
+/// The installed apps that the pictures saved last can be sent to.
+#[tauri::command]
+pub fn picture_targets(state: State<'_, AppState>) -> Vec<Target> {
+    suite_dir().map(|d| targets_in(&d, &state.pictures.lock().unwrap())).unwrap_or_default()
+}
+
+#[tauri::command]
+pub fn send_pictures(state: State<'_, AppState>, target: String) -> ApiResult<()> {
+    let files = state.pictures.lock().unwrap().clone();
+    let dir = suite_dir().filter(|d| targets_in(d, &files).iter().any(|t| t.id == target));
+    let dir = dir.ok_or_else(|| ApiError::new("That app was not found. Open it once, then try again."))?;
+    if too_many(&files) {
+        return Err(ApiError::new("These are too many pictures to send at once"));
+    }
+    suite::send(&dir, APP_ID, &target, &files).map_err(|e| ApiError::new(e.to_string()))
+}
+
 /// Where the apps leave notes for each other.
 pub fn suite_dir() -> Option<std::path::PathBuf> {
     dirs::config_dir().map(|d| d.join(crate::suite::DIR))
@@ -1625,6 +1669,20 @@ mod tests {
     use super::*;
     use crate::pdf::testutil::text_pdf;
     use lopdf::content::Content;
+
+    #[test]
+    fn page_pictures_go_to_image_smithy() {
+        let tmp = tempfile::tempdir().unwrap();
+        for id in [APP_ID, SEND_TO, "cut-forge"] {
+            suite::register(tmp.path(), id, id, "1.0.0", &["jpg", "png"]).unwrap();
+        }
+        let ids = |files: &[PathBuf]| targets_in(tmp.path(), files).into_iter().map(|t| t.id).collect::<Vec<_>>();
+        assert_eq!(ids(&["/p/a-p01.png".into(), "/p/a-p02.png".into()]), [SEND_TO]);
+        assert!(ids(&["/p/a.pdf".into()]).is_empty());
+        assert!(ids(&[]).is_empty(), "nothing saved yet");
+        assert!(!too_many(&["/p/a.png".into()]));
+        assert!(too_many(&vec![PathBuf::from("/p/a.png"); 20_000]));
+    }
 
     fn job_with(password: Option<PasswordOptions>, clean: bool) -> ExportJob {
         ExportJob {
