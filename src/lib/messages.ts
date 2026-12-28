@@ -26,6 +26,8 @@ const MESSAGES = [
   msg("This file could not be processed"),
   msg("Refusing to overwrite the source file {path}"),
   msg("{path} already exists"),
+  msg("That app was not found. Open it once, then try again."),
+  msg("These are too many pictures to send at once"),
   msg("{path} is no longer there."),
   msg("{path} is no longer there"),
   msg("The folder could not be opened"),

@@ -102,7 +102,7 @@ daneben. Beide arbeiten an denselben Seiten.
 | Seitenzahlen | Ort, erste Zahl, **Gesamtzahl zeigen** (3 / 12) und **Erste Seite auslassen**. Anfangs aus. |
 | Stempel | Ein Wort oder Logo auf allen oder einigen Seiten, mit Ort, Größe, Deckkraft und Farbe. |
 | Fotos und Scans | Seitengröße (**A4**, **Letter** oder **Wie das Foto**) und Rand für Fotos, die als Seiten dazukommen. |
-| Seiten als Bilder | Speichert fertige Seiten als PNG (genau) oder JPEG (kleiner). Eine höhere Auflösung (DPI) ist schärfer und größer. |
+| Seiten als Bilder | Speichert fertige Seiten als PNG (genau) oder JPEG (kleiner). Eine höhere Auflösung (DPI) ist schärfer und größer. **Senden an Image Smithy** öffnet sie danach dort, wenn es installiert ist und schon einmal geöffnet wurde. |
 | Komprimierung | **Höchste Auflösung** und **JPEG-Qualität** bestimmen genau, wie Bilder kleiner werden. Bilder können grau werden, Kommentare und Formularfelder wegfallen. **Unbenutzte Teile entfernen** räumt Reste in der Datei auf. |
 | Texterkennung (OCR) | Für diese Seite oder alle Scans. **Text daneben zeigen** hilft beim Prüfen. |
 | Dokumentangaben | Zeigt und ändert Titel, Autor und andere Angaben der Datei. |
