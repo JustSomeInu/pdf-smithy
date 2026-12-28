@@ -3,6 +3,7 @@ import type { FieldValues, Highlight, HighlightColor, InkColor, Margins, Metadat
 import { addFiles, forPages, prune, type WorkBookmark } from "./bookmarks";
 import { msg } from "./i18n";
 import type { Restored } from "./project";
+import { keep } from "./saved";
 import type { StampSettings } from "./stamp";
 
 export interface WorkPage {
@@ -488,12 +489,12 @@ function apply(state: State, a: Exclude<Action, { type: "undo" | "redo" }>): Sta
     case "setActive":
       return { ...state, activePage: a.id };
     case "setMode":
-      localStorage.setItem(MODE_KEY, a.mode);
+      keep(MODE_KEY, a.mode);
       return { ...state, mode: a.mode };
     case "settings": {
       const settings = { ...state.settings, ...a.patch };
-      if (a.patch.ocrLanguage) localStorage.setItem(OCR_LANGUAGE_KEY, a.patch.ocrLanguage);
-      if (a.patch.pictures) localStorage.setItem(PICTURES_KEY, JSON.stringify(a.patch.pictures));
+      if (a.patch.ocrLanguage) keep(OCR_LANGUAGE_KEY, a.patch.ocrLanguage);
+      if (a.patch.pictures) keep(PICTURES_KEY, JSON.stringify(a.patch.pictures));
       if (a.patch.compression && a.patch.compression !== "custom") {
         const p = COMPRESSION_PRESETS[a.patch.compression];
         settings.dpi = p.dpi;

@@ -309,7 +309,7 @@ pub fn remove(path: &Path) -> ApiResult<()> {
 }
 
 /// Writes a file only this user can read.
-pub fn write(path: &Path, project: &Project) -> ApiResult<()> {
+pub fn write(path: &Path, content: &impl Serialize) -> ApiResult<()> {
     use std::io::Write;
     if let Some(folder) = path.parent() {
         std::fs::create_dir_all(folder)?;
@@ -322,7 +322,7 @@ pub fn write(path: &Path, project: &Project) -> ApiResult<()> {
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
     let written = options.open(&tmp).and_then(|mut f| {
-        f.write_all(&serde_json::to_vec(project)?)?;
+        f.write_all(&serde_json::to_vec(content)?)?;
         f.sync_all()
     });
     written.and_then(|_| std::fs::rename(&tmp, path)).inspect_err(|_| drop(std::fs::remove_file(&tmp)))?;
