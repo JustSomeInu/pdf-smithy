@@ -17,6 +17,7 @@ pub mod outline;
 pub mod overlay;
 pub mod picture;
 pub mod redactor;
+pub mod register;
 pub mod renderer;
 pub mod search;
 pub mod side_by_side;

@@ -173,7 +173,7 @@ then in standard system library paths (`PDFIUM_DYNAMIC_LIB_PATH` overrides all o
 - `src-tauri/src/pdf/` — `renderer.rs` (pdfium thumbnails/inspection), `assembler.rs`
   (merge/reorder/rotate/crop/split), `metadata.rs` (Info/XMP), `compressor.rs` (image
   downsampling), `redactor.rs` (destructive redaction),
-  `search.rs` (find & redact, post-redaction check), `compare.rs` (differences between two PDFs), `side_by_side.rs` (that result as a PDF), `numbering.rs` (page numbers), `overlay.rs` (fill & sign),
+  `search.rs` (find & redact, post-redaction check), `compare.rs` (differences between two PDFs), `register.rs` (lays scans over each other), `side_by_side.rs` (that result as a PDF), `numbering.rs` (page numbers), `overlay.rs` (fill & sign),
   `forms.rs` (form fields: list, fill in, rebuild, flatten), `outline.rs` (bookmarks: read, prune, write),
   `covered.rs` (text under redaction boxes, held against bookmark titles),
   `textfont.rs` (embedded Inter from `src-tauri/fonts/`), `std_widths.rs` (standard font metrics), `ocr.rs` (ocrs detection, ocrs / PP-OCRv5 Latin recognition, `3 Tr` text layer)
