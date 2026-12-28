@@ -1,6 +1,7 @@
 // Texts in the user's language. The English text is the key; `de.ts` holds the German ones.
 // Texts kept in constants are marked with `msg` and translated where they are shown.
 import { de } from "./de";
+import { keep } from "./saved";
 
 export type Language = "auto" | "en" | "de";
 
@@ -31,8 +32,7 @@ export function applyLanguage(choice: Language, system = window.SMITHY_LANGUAGE 
 }
 
 export function saveLanguage(choice: Language): void {
-  if (choice === "auto") localStorage.removeItem(KEY);
-  else localStorage.setItem(KEY, choice);
+  keep(KEY, choice === "auto" ? null : choice);
 }
 
 export const language = () => current;

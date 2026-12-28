@@ -1,4 +1,5 @@
 // What happens when an export ends: a sound, the folder, sleep. All off by default.
+import { keep } from "./saved";
 
 export interface WhenDone {
   sound: boolean;
@@ -21,7 +22,7 @@ export function savedWhenDone(): WhenDone {
   return { sound: v.sound === true, openFolder: v.openFolder === true, sleep: v.sleep === true };
 }
 
-export const storeWhenDone = (v: WhenDone) => localStorage.setItem(KEY, JSON.stringify(v));
+export const storeWhenDone = (v: WhenDone) => keep(KEY, JSON.stringify(v));
 
 /** What to do once an export has ended. A failure still makes the sound, as it needs a look. */
 export function onFinish(want: WhenDone, outcome: Outcome): WhenDone {

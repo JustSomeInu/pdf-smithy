@@ -16,6 +16,7 @@ import { ActionFooter } from "./components/ActionFooter";
 import { DropOverlay } from "./components/DropOverlay";
 import { SleepCountdown } from "./components/SleepCountdown";
 import { Toasts } from "./components/Toasts";
+import { keep } from "./lib/saved";
 import { ProblemFiles, RestoreBar } from "./components/Unfinished";
 import { PageGrid } from "./components/simple/PageGrid";
 import { ControlStrip } from "./components/simple/ControlStrip";
@@ -214,8 +215,7 @@ export default function App() {
 
   const [updateNotice, setNotice] = useState(() => localStorage.getItem(UPDATE_KEY) === "on");
   const setUpdateNotice = useCallback((on: boolean) => {
-    if (on) localStorage.setItem(UPDATE_KEY, "on");
-    else localStorage.removeItem(UPDATE_KEY);
+    keep(UPDATE_KEY, on ? "on" : null);
     setNotice(on);
   }, []);
 

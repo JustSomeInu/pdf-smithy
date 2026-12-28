@@ -8,7 +8,9 @@ import "@fontsource/jetbrains-mono/600.css";
 import "./index.css";
 import App from "./App";
 import { applyLanguage, savedLanguage } from "./lib/i18n";
+import { startSaved } from "./lib/saved";
 
+startSaved();
 applyLanguage(savedLanguage());
 
 ReactDOM.createRoot(document.getElementById("root")!).render(

@@ -3,6 +3,7 @@
 import type { FieldValues, Highlight, Margins, Placed, PictureLayout, Redaction, SignatureImage, SourceInfo } from "./api";
 import type { WorkBookmark } from "./bookmarks";
 import { msg } from "./i18n";
+import { keep } from "./saved";
 import { savedStamp } from "./stamp";
 import { COMPRESSION_PRESETS, defaultSettings, newId, thumbKey, type Settings, type State, type WorkPage } from "./store";
 
@@ -183,4 +184,4 @@ function knownSettings(saved: Record<string, unknown>): Partial<Settings> {
 
 const KEEP_KEY = "pdf-anvil.keepUnfinished";
 export const keepsUnfinished = () => localStorage.getItem(KEEP_KEY) !== "off";
-export const storeKeepsUnfinished = (on: boolean) => (on ? localStorage.removeItem(KEEP_KEY) : localStorage.setItem(KEEP_KEY, "off"));
+export const storeKeepsUnfinished = (on: boolean) => keep(KEEP_KEY, on ? null : "off");

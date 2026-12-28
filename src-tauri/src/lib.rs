@@ -4,6 +4,7 @@
 //! in-process (pdfium for rendering, lopdf for structure, ocrs for OCR). Only Word, Excel
 //! and PowerPoint files go through an office program of the computer (`office.rs`).
 
+mod choices;
 mod commands;
 mod desktop;
 mod error;
@@ -32,6 +33,7 @@ pub fn run() {
         .plugin(tauri_plugin_window_state::Builder::new().with_state_flags(desktop::remembered()).build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri::plugin::Builder::<tauri::Wry>::new("language").js_init_script(suite::language_script(commands::suite_dir())).build())
+        .plugin(tauri::plugin::Builder::<tauri::Wry>::new("choices").js_init_script(choices::script(choices::file())).build())
         .manage(commands::AppState::default())
         .manage(desktop::Opened::default())
         .setup(|app| {
@@ -91,6 +93,7 @@ pub fn run() {
             commands::open_project,
             commands::reveal_output,
             commands::sleep_now,
+            choices::save_choices,
             commands::error_report,
             desktop::take_opened,
         ])
